@@ -24,20 +24,21 @@ export const T = {
 };
 
 // ---------------------------------------------------------------- vehicles
+// hl, hw: half its length and width in a crash. nose: how much of the damage its own front takes. bite: how much more its front does to others.
 // top, accel, grip, mass are around 1. `need` is how many gates you must have survived, in all your races, to own it.
 export const CARS = [
-  { id: 'hatchbackSports', name: 'Biscuit', about: 'Does everything well enough.', top: 1, accel: 1, grip: 1, mass: 1, need: 0, paint: '#e8472b', stripe: '#fff1d6' },
-  { id: 'taxi', name: 'Night Shift', about: 'Squeezing past anything fills twice the nitro.', top: 0.99, accel: 1.04, grip: 1.02, mass: 1, need: 0, paint: '#f3b62c', stripe: '#2a2730', perk: 'near' },
-  { id: 'van', name: 'Tour Van', about: 'Tows itself along: the longest slipstream.', top: 0.985, accel: 0.98, grip: 1, mass: 1.15, need: 0, paint: '#2f8f83', stripe: '#fff1d6', perk: 'draft' },
-  { id: 'suv', name: 'Muddy', about: 'Grass and dirt barely slow it.', top: 0.985, accel: 1, grip: 1.02, mass: 1.15, need: 5, paint: '#6d8f3a', stripe: '#fff1d6', perk: 'rough' },
-  { id: 'police', name: 'Off Duty', about: 'Starts every leg with some nitro.', top: 1.005, accel: 1.02, grip: 0.99, mass: 1.05, need: 10, paint: '#2d4f7c', stripe: '#fff1d6', perk: 'start' },
-  { id: 'tractor', name: 'Harvest', about: 'Slow, turns on a plate, does not care where the road is.', top: 0.965, accel: 1.18, grip: 1.16, mass: 1.25, need: 16, paint: '#c23b2a', stripe: '#f3b62c', perk: 'rough' },
-  { id: 'sedanSports', name: 'Sunday Best', about: 'Long slides charge faster.', top: 1.01, accel: 0.98, grip: 1.02, mass: 0.95, need: 24, paint: '#7a4bb0', stripe: '#f3b62c', perk: 'slide' },
-  { id: 'ambulance', name: 'Siren', about: 'Shrugs off a spin in half the time.', top: 1, accel: 1, grip: 0.98, mass: 1.25, need: 34, paint: '#f0ead8', stripe: '#d8392b', perk: 'tough' },
-  { id: 'garbageTruck', name: 'Bin Day', about: 'The heaviest shove in the field.', top: 1, accel: 0.94, grip: 0.96, mass: 1.6, need: 46, paint: '#3f9a62', stripe: '#f3b62c', perk: 'ram' },
-  { id: 'firetruck', name: 'Big Red', about: 'Heavy, with a tank to match.', top: 1.01, accel: 0.93, grip: 0.95, mass: 1.5, need: 60, paint: '#cf2f2a', stripe: '#fff1d6', perk: 'tank' },
-  { id: 'race', name: 'Slipper', about: 'Fast and fragile. Hates grass.', top: 1.03, accel: 1.02, grip: 1.06, mass: 0.72, need: 80, paint: '#ff7a1f', stripe: '#2a2730', perk: 'fragile' },
-  { id: 'raceFuture', name: 'Tomorrow', about: 'Quickest there is, for whoever can hold it.', top: 1.045, accel: 1.05, grip: 0.97, mass: 0.75, need: 110, paint: '#e9e2cf', stripe: '#e8472b', perk: 'fragile' },
+  { id: 'hatchbackSports', name: 'Rat Bite', about: "A small car with somebody else's engine in it. Does everything well enough.", hl: 2.15, hw: 1.08, top: 1, accel: 1, grip: 1, mass: 1, need: 0, paint: '#e8472b', stripe: '#fff1d6' },
+  { id: 'taxi', name: 'Last Fare', about: 'Squeezing past anything fills twice the nitro. The jaw takes the hits.', hl: 2.2, hw: 1.12, nose: 0.7, top: 0.99, accel: 1.04, grip: 1.02, mass: 1, need: 0, paint: '#f3b62c', stripe: '#2a2730', perk: 'near' },
+  { id: 'van', name: 'Loudmouth', about: 'Tows itself along on the bass: the longest slipstream.', hl: 2.15, hw: 1.15, top: 0.985, accel: 0.98, grip: 1, mass: 1.15, need: 0, paint: '#2f8f83', stripe: '#fff1d6', perk: 'draft' },
+  { id: 'suv', name: 'Mudslinger', about: 'Wheels first, then a car. Grass and dirt barely slow it.', hl: 2.15, hw: 1.28, top: 0.985, accel: 1, grip: 1.02, mass: 1.15, need: 5, paint: '#6d8f3a', stripe: '#fff1d6', perk: 'rough' },
+  { id: 'police', name: 'Bad Cop', about: 'Starts every leg with some nitro, behind a steel ram.', hl: 2.35, hw: 1.12, nose: 0.65, top: 1.005, accel: 1.02, grip: 0.99, mass: 1.05, need: 10, paint: '#2d4f7c', stripe: '#fff1d6', perk: 'start' },
+  { id: 'tractor', name: 'Grim Harvest', about: 'Slow, turns on a plate, and the drum in front chews up whatever it touches.', hl: 2.05, hw: 1.28, bite: 1.4, top: 0.965, accel: 1.18, grip: 1.16, mass: 1.25, need: 16, paint: '#c23b2a', stripe: '#f3b62c', perk: 'rough' },
+  { id: 'sedanSports', name: 'Last Rites', about: 'The organ is the exhaust. Long slides charge faster.', hl: 2.3, hw: 1.08, top: 1.01, accel: 0.98, grip: 1.02, mass: 0.95, need: 24, paint: '#7a4bb0', stripe: '#f3b62c', perk: 'slide' },
+  { id: 'ambulance', name: 'Bonesaw', about: 'Three saws in front. Takes a third less damage and shrugs off a spin.', hl: 2.5, hw: 1.18, bite: 1.3, top: 1, accel: 1, grip: 0.98, mass: 1.25, need: 34, paint: '#f0ead8', stripe: '#d8392b', perk: 'tough' },
+  { id: 'garbageTruck', name: 'Chomper', about: 'The heaviest shove in the field, and a plough that hardly dents.', hl: 2.6, hw: 1.22, nose: 0.55, top: 1, accel: 0.94, grip: 0.96, mass: 1.6, need: 46, paint: '#3f9a62', stripe: '#f3b62c', perk: 'ram' },
+  { id: 'firetruck', name: 'Big Burn', about: 'Puts them out, or starts them. Heavy, with a tank to match.', hl: 2.5, hw: 1.18, nose: 0.75, top: 1.01, accel: 0.93, grip: 0.95, mass: 1.5, need: 60, paint: '#cf2f2a', stripe: '#fff1d6', perk: 'tank' },
+  { id: 'race', name: 'Stinger', about: 'Fast and fragile, with a spear on its nose. Hates grass.', hl: 2.15, hw: 1.1, bite: 1.35, top: 1.03, accel: 1.02, grip: 1.06, mass: 0.72, need: 80, paint: '#ff7a1f', stripe: '#2a2730', perk: 'fragile' },
+  { id: 'raceFuture', name: 'Afterburner', about: 'Half a car, half a missile. Quickest there is, for whoever can hold it.', hl: 2.15, hw: 1.1, bite: 1.15, top: 1.045, accel: 1.05, grip: 0.97, mass: 0.75, need: 110, paint: '#e9e2cf', stripe: '#e8472b', perk: 'fragile' },
 ];
 export const TRAFFIC = ['sedan', 'suvLuxury', 'truck', 'delivery', 'van', 'garbageTruck'];
 
@@ -58,7 +59,7 @@ export const PARTS = [
 export const CLASSES = [
   { id: 0, name: 'Rookie', pace: 0.93, smart: 0.35, rage: 0.08, text: 'Rivals leave gaps' },
   { id: 1, name: 'Pro', pace: 0.953, smart: 0.65, rage: 0.22, text: 'Rivals fight for the gate' },
-  { id: 2, name: 'Ace', pace: 0.97, smart: 0.88, rage: 0.32, text: 'Rivals ram and cut' },
+  { id: 2, name: 'Ace', pace: 0.9665, smart: 0.88, rage: 0.32, text: 'Rivals ram and cut' },
 ];
 
 // ---------------------------------------------------------------- road phrases

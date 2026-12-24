@@ -26,7 +26,11 @@ Hits are physics, not dice (`game/js/crash.js`): weight, speed and the point of 
 - Targets: one to four wrecks a race. A clean driver reaches a gate with 10 to 20 damage, a clumsy one often with more than 50. The player's own smoke never hides the road.
 
 ## Around it
-Four roads and one new road a day, three levels (Rookie, Pro, Ace), 12 vehicles. Every gate you survive counts toward the next road and the next vehicle. The first race teaches with one hint at a time, each only once.
+Four roads and one new road a day, three levels (Rookie, Pro, Ace), 12 war machines. Every gate you survive counts toward the next road and the next vehicle. The first race teaches with one hint at a time, each only once.
+
+## The cars
+Twelve war machines, each readable from behind at a glance: a hot hatch with a blown V8, a taxi with a jaw, a van with a wall of speakers, a monster truck, a police ram, a combine with a spiked drum, a hearse whose organ is the exhaust, an ambulance with saws, a garbage truck with teeth, a flame-throwing fire engine, a scorpion and a jet. All our own ideas, no characters from other games. They are Kenney's car bodies with bigger wheels and everything else welded on in `tools/war_cars.mjs`. Traffic stays plain, so you can tell it from rivals.
+Each has its own size and weight in a crash, and some have a **nose** that takes less damage or a **bite** that does more. The camera sits higher behind tall ones, so the road stays in sight.
 
 ## Difficulty targets (tools/balance.mjs)
 Rookie: a clumsy bot wins a third, a good one most races. Pro: a good bot wins a third. Ace: a good bot wins about one in eight.
