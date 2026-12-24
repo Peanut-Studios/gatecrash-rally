@@ -53,9 +53,9 @@ export const PARTS = [
 ];
 
 export const CLASSES = [
-  { id: 0, name: 'Rookie', pace: 0.9, smart: 0.35, rage: 0.12, text: 'Rivals leave gaps' },
-  { id: 1, name: 'Pro', pace: 0.95, smart: 0.65, rage: 0.4, text: 'Rivals fight for the gate' },
-  { id: 2, name: 'Ace', pace: 0.98, smart: 0.92, rage: 0.6, text: 'Rivals ram, draft and cut corners' },
+  { id: 0, name: 'Rookie', pace: 0.91, smart: 0.35, rage: 0.08, text: 'Rivals leave gaps' },
+  { id: 1, name: 'Pro', pace: 0.95, smart: 0.65, rage: 0.22, text: 'Rivals fight for the gate' },
+  { id: 2, name: 'Ace', pace: 0.98, smart: 0.92, rage: 0.42, text: 'Rivals ram, draft and cut corners' },
 ];
 
 // ---------------------------------------------------------------- road phrases
