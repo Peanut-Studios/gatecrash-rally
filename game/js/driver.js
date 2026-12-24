@@ -38,17 +38,19 @@ export function think(c, race, dt) {
   // Cars in front: sit in the tow, then pull out
   let ahead = null, near = 1e9;
   for (const o of race.cars) if (o !== c && o.alive && o.path === p) { const x = o.s - c.s; if (x > 0 && x < 34 && x < near && Math.abs(o.d - c.d) < 3.4) { near = x; ahead = o; } }
-  let hunt = false;
+  let hunt = false; const hurt = c.dmg > 55; // a car that is falling apart keeps out of trouble
   if (ahead) {
     const closing = c.v - ahead.v;
-    hunt = c.nitro > 30 && near < 20 && ahead.safeT <= 0 && ahead.spinT <= 0 && A.rage > 0.5 && ka < 0.006;
-    if (hunt) to = ahead.d; else if (near > 9 && smart > 0.4 && Math.abs(bend) < 0.5) to = to * 0.35 + ahead.d * 0.65; else if (near < 9 + closing) to = ahead.d + (ahead.d > to ? -1 : 1) * 2.8;
+    hunt = !hurt && c.nitro > 30 && near < 20 && ahead.safeT <= 0 && ahead.spinT <= 0 && ka < 0.006 && (A.rage > 0.5 || (ahead.dmg > 60 && A.wait < cls.rage));
+    if (hunt) to = ahead.d; else if (near > 9 && !hurt && smart > 0.4 && Math.abs(bend) < 0.5) to = to * 0.35 + ahead.d * 0.65; else if (near < (hurt ? 14 : 9) + closing) to = ahead.d + (ahead.d > to ? -1 : 1) * 2.8;
   }
   if (A.t > 1.2) { A.t = 0; A.rage = race.rng.next() < cls.rage * (c.me ? 0.6 : 1) * 0.6 ? 1 : 0; A.err = (race.rng.next() * 2 - 1) * (1 - smart); A.wait = race.rng.next(); if (race.rng.next() < 0.25) A.lane = race.rng.next() * 2 - 1; }
   // Things in the road
   const dodge = (s, d, r, vo) => { const x = s - c.s, reach = v * (0.9 + smart * 0.8) - (vo || 0) * 0.8; if (x < -2 || x > Math.max(14, reach)) return; const half = r + 1.9; if (Math.abs(to - d) < half) { const L = d - half, R = d + half; to = (Math.abs(L - c.d) <= Math.abs(R - c.d) && L > -room - 1.2) || R > room + 1.2 ? L : R; hunt = false; } };
   for (const b of race.blocks) if (b.path === p && !b.hit) dodge(b.s, b.d, b.r);
   if (main) for (const t of race.traffic) if (t.on && !t.hit) dodge(t.s, t.d, 1.3, t.v);
+  for (const o of race.cars) if (o !== c && o.path === p && !o.hidden) { if (o.tum) dodge(o.s, o.d, 1.6, o.tum.asleep ? 0 : 20); else if (o.alive && o.spinT > 0 && smart > 0.2) dodge(o.s, o.d, 1.5, o.v); }
+  if (main) for (const t of race.traffic) if (t.on && t.tum) dodge(t.tum.s, t.tum.d, 1.6, t.tum.asleep ? 0 : 20);
   if (smart > 0.5) for (const q of tr.slicks) if (q.path === p && Math.abs(q.s - c.s) < 60) dodge(q.s, q.d, q.w - 1.2);
   const cap = main && A.cut && A.fork && c.s > A.fork.sA - 60 && c.s < A.fork.sS + 6 ? 99 : wNow - 1.2; to = clamp(to, -cap, cap);
 
@@ -73,7 +75,7 @@ export function think(c, race, dt) {
   let brake = false, lift = false; const hold = T.slide * c.def.grip * (0.8 + smart * 0.13 + A.err * 0.05);
   for (let q = 0; q < v * 1.9; q += 9) { const kk = Math.abs(kAt(q)) * (1 - T.follow); if (kk < 0.004) continue; const vc = Math.sqrt(hold / kk), ok = Math.sqrt(vc * vc + 2 * T.brake * 0.55 * q); if (c.v > ok + 3) brake = true; else if (c.v > ok) lift = true; }
   if (c.fork && c.path.gap && c.s < c.path.gap[0]) { brake = lift = false; }
-  if (ahead && !hunt && near < 5.5 && c.v > ahead.v + 4 && Math.abs(ahead.d - c.d) < 1.6) lift = true;
+  if (ahead && !hunt && near < (hurt ? 9 : 5.5 + smart * 2) && c.v > ahead.v + 3 && Math.abs(ahead.d - c.d) < 1.6) lift = true;
   I.brake = brake ? 1 : 0; I.gas = brake || lift ? 0 : 1;
   // Nitro: on the straights, more freely when the gate is about to shut them out
   let kMax = 0; for (let q = 0; q < v * 1.5; q += 9) kMax = Math.max(kMax, Math.abs(kAt(q)));

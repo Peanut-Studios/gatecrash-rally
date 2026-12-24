@@ -6,15 +6,24 @@
 - 24 cars, one road of about 19 km, six legs, four to six minutes. No laps.
 - A gate closes each leg. It has 18, 13, 9, 6, 3 and finally 1 place. The shutter slams behind the last car that fits. Whoever is behind it is out.
 - The dashboard always answers three questions: what place am I, would I get through right now, and by how many metres.
+- A wrecked car is out on the spot. Every wreck is one fewer in front of the gate: when fewer cars are left than places, everybody who gets there is through. The last car still running has won.
 - Coming through 18th is as good as first. Position is only worth what the next gate asks, so the last 300 m before a gate are where nitro is spent.
 
 ## Driving is the whole game
 No items, no luck, nothing that saves the player and no elastic for the player's car. What you can do:
 - **Slide** (hold through a bend): three charge steps, then a kick and nitro when you let go.
-- **Nitro**: more speed while held. A burning car that hits another from behind spins it. A burning car cannot be spun, and a car that has just been spun is safe for five seconds.
+- **Nitro**: more speed while held. A burning car that hits another from behind spins it. A burning car hits like a heavier one, takes a third of the damage and is hard to turn, and a car that has just been spun is safe for five seconds.
 - **Slipstream**: sit behind a car for speed and nitro. **Close calls** with traffic, **tricks** in the air and blue **cells** fill the tank too.
 - **Short cuts**: gold signs. Shorter, rougher and narrower; the ditch needs speed.
 - **Parts**: after each gate the road splits into three painted lanes. The lane you drive through is the part you get.
+
+## Crashes and damage
+Hits are physics, not dice (`game/js/crash.js`): weight, speed and the point of contact decide who is pushed where and how far each car turns, and a shoved car can hit the next one. Steering against a spin catches it sooner. Traffic that is hit flies, wrecks tumble, and both stay on the road as things to hit.
+- **Damage** goes from 0 to 100 and comes from how hard a hit was. Small knocks are free, and one crash counts once. Eight sides of the car bend on their own.
+- **What it does:** from 30 on the car gets slower (at most 9%), grips less and pulls to its bent side. From 45 it smokes, near the end it burns. At 100 it is a wreck.
+- **It lasts** until the next gate, which repairs everything.
+- The same rules hold for everybody. Rivals hurt each other slightly less than they hurt the player, or be hurt by the player, because they knock about all race long. A badly damaged rival keeps out of trouble, and angry ones go for weak cars.
+- Targets: one to four wrecks a race. A clean driver reaches a gate with 10 to 20 damage, a clumsy one often with more than 50. The player's own smoke never hides the road.
 
 ## Around it
 Four roads and one new road a day, three levels (Rookie, Pro, Ace), 12 vehicles. Every gate you survive counts toward the next road and the next vehicle. The first race teaches with one hint at a time, each only once.

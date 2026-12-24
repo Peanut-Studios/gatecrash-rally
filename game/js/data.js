@@ -17,7 +17,10 @@ export const T = {
   draftNear: 3, draftFar: 26, draftSide: 1.7, draftTop: 0.075, draftFill: 9,
   cell: 20, nearMiss: 7, smash: 16, trick: 12, trickTime: 0.36,
   rough: 0.6, dirt: 0.95, dirtGrip: 0.86,
-  spin: 1.05, spinSafe: 5,
+  spinSafe: 5, spinKick: 11, align: 20, settle: 2.2, // a knocked car: how fast it can be turned, and how the tyres straighten it
+  shove: 15, burnMass: 1.7, burnArmour: 0.35,       // hits: the most a car is pushed sideways, and what nitro is worth
+  dmg: 1.1, dmgFree: 2, dmgMost: 45, dmgRival: 0.95, // damage out of 100, from the change of speed (m/s) a hit gives
+  worn: 0.09, pull: 0.16, wreckFill: 35,            // at full damage: lost top speed, and how hard it pulls to one side
 };
 
 // ---------------------------------------------------------------- vehicles
@@ -54,8 +57,8 @@ export const PARTS = [
 
 export const CLASSES = [
   { id: 0, name: 'Rookie', pace: 0.93, smart: 0.35, rage: 0.08, text: 'Rivals leave gaps' },
-  { id: 1, name: 'Pro', pace: 0.95, smart: 0.65, rage: 0.22, text: 'Rivals fight for the gate' },
-  { id: 2, name: 'Ace', pace: 0.968, smart: 0.88, rage: 0.42, text: 'Rivals ram and cut' },
+  { id: 1, name: 'Pro', pace: 0.953, smart: 0.65, rage: 0.22, text: 'Rivals fight for the gate' },
+  { id: 2, name: 'Ace', pace: 0.97, smart: 0.88, rage: 0.32, text: 'Rivals ram and cut' },
 ];
 
 // ---------------------------------------------------------------- road phrases
