@@ -15,7 +15,7 @@ const svgPath = (pts, on) => pts ? `<svg viewBox="0 0 220 112" aria-hidden="true
 export function setup(s, daily, maps) {
   const pick = s.d.tour, car = CARS.find((c) => c.id === s.view) || CARS[0], own = unlocked(s, car), list = [...TOURS, daily];
   const stat = (label, v) => `<div class="bar"><span>${label}</span><i style="--v:${Math.round(Math.max(8, Math.min(100, v * 100)))}%"></i></div>`;
-  return `<div class="page"><header><h2>Pick a road</h2>${stripes}${btn('home', 'Back', 'small')}</header><div class="cols"><div class="tours">${list.map((t) => {
+  return `<div class="page"><header>${btn('home', 'Back', 'small')}<h2>Pick a road</h2>${stripes}</header><div class="cols"><div class="tours">${list.map((t) => {
     const open = tourOpen(s, t), on = pick === t.id; const day = s.d.daily && s.d.daily.day === daily.day ? s.d.daily : null;
     const med = t.id === 'daily' ? `<div class="medals"><span class="${day && day.rank === 1 ? 'won' : ''}">${day ? nth(day.rank) : '-'}<small>Today</small></span></div>` : `<div class="medals">${CLASSES.map((c) => { const p = s.place(t.id, c.id); return `<span class="${p === 1 ? 'won' : ''}">${p ? nth(p) : '-'}<small>${c.name}</small></span>`; }).join('')}</div>`;
     return `<button class="pick" data-act="tour" data-v="${t.id}" aria-pressed="${on}" ${open ? '' : 'disabled'}>${svgPath(maps[t.id], on)}<div><h3>${t.name}</h3><p>${open ? t.about : `Survive ${t.need - s.d.gates} more gates to open this road`}</p></div>${open ? med : ''}</button>`;

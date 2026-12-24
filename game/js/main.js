@@ -204,6 +204,7 @@ function paint(dt, live, forced) {
   R.lead = screen === 'race' ? me : cam.who; R.frame(race, s, a, dt * (screen === 'race' ? slow : 1));
   if (screen === 'race') { if (live) teach.step(dt); const q = track.parts.findIndex((p) => p.s - me.s > -6 && p.s - me.s < 170 && me.path === track.P && me.gate > p.leg - 1), w = q >= 0 ? sample(track.P, me.s, 'wr') / 3 : 0; hud.draw(race, live ? dt : 0, { on: ended >= 0 && !(race.over && race.winner === me), pick: q >= 0 && me.alive ? q : undefined, lane: me.d < -w ? 0 : me.d > w ? 2 : 1 }); }
   if (live) hear(me, D);
+  if (!ended && live && screen === 'race' && (!me.alive || race.over)) ended = 1.5; // never leave a finished race without its result
   if (ended > 0 && live) { ended -= dt; if (ended <= 0) finish(); }
   const ms = performance.now() - t0; stats.frames++; stats.ms += ms; stats.worst = Math.max(stats.worst, ms); stats.recent += (ms - stats.recent) * 0.04;
 }

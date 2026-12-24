@@ -50,7 +50,7 @@ void main() {
   vec4 q = uM * vec4(p, 1.); vPos = q.xyz; vL = lightOf(normalize(mat3(uM) * n)); vDist = distance(q.xyz, uCam); gl_Position = uVP * q; }`;
 const CAR_F = `${HEAD}${FRAG}
 in vec3 vO; uniform vec3 uStripe; uniform float uBrake, uNear;
-void main() { if (uNear > 0. && bayer(gl_FragCoord.xy) > (vDist - uNear * .55) / (uNear * .45)) discard; vec3 c = vCol; float glow = 0.; if (vF == 1. && abs(abs(vO.x) - .27) < .15) c = uStripe; if (vF == 2. || (vF == 3. && max(uBrake, uNight * .6) > .5)) glow = 1.; else c = lamps(c); o = vec4(finish(c, glow), 1.); }`;
+void main() { if (uNear > 0. && bayer(gl_FragCoord.xy) > (vDist - uNear * .68) / (uNear * .32)) discard; vec3 c = vCol; float glow = 0.; if (vF == 1. && abs(abs(vO.x) - .27) < .15) c = uStripe; if (vF == 2. || (vF == 3. && max(uBrake, uNight * .6) > .5)) glow = 1.; else c = lamps(c); o = vec4(finish(c, glow), 1.); }`;
 const SIGN_V = `${HEAD}
 layout(location=0) in vec3 aP; layout(location=1) in vec3 aT; uniform mat4 uVP; uniform vec3 uCam; out vec2 vT; out vec3 vPos; flat out vec3 vCol; flat out vec3 vL; flat out float vF; out float vDist;
 void main() { vT = aT.xy; vF = aT.z; vCol = vec3(1.); vL = vec3(1.); vPos = aP; vDist = distance(aP, uCam); gl_Position = uVP * vec4(aP, 1.); }`;
@@ -156,7 +156,7 @@ export class Renderer {
 
   resize(sharp) {
     const gl = this.gl, dpr = Math.min(2, devicePixelRatio || 1), W = Math.max(320, Math.round(this.canvas.clientWidth * dpr)), H = Math.max(180, Math.round(this.canvas.clientHeight * dpr));
-    const tall = sharp ? Math.min(H, 1080) : 400, k = Math.max(1, sharp ? H / tall : Math.round(H / tall)), w = Math.ceil(W / k), h = Math.ceil(H / k);
+    const tall = sharp ? Math.min(H, 1080) : this.tall || 400, k = Math.max(1, sharp ? H / tall : Math.round(H / tall)), w = Math.ceil(W / k), h = Math.ceil(H / k);
     if (this.canvas.width === W && this.canvas.height === H && this.w === w && this.h === h) return false;
     this.canvas.width = W; this.canvas.height = H; this.w = w; this.h = h; this.k = k;
     if (this.fbo) { gl.deleteFramebuffer(this.fbo); gl.deleteTexture(this.tex); gl.deleteRenderbuffer(this.depth); }
@@ -225,11 +225,11 @@ export class Renderer {
       const x = mix(c.px, c.x, a), y = mix(c.py, c.y, a), z = mix(c.pz, c.z, a); c.rx = x; c.ry = y; c.rz = z; if (c.hidden || c.i === hide) continue;
       const D = (x - cam.x) ** 2 + (z - cam.z) ** 2; if (D > 520 * 520) continue; let dh = c.h - c.ph; while (dh > Math.PI) dh -= 6.2832; while (dh < -Math.PI) dh += 6.2832; const yaw = c.ph + dh * a;
       const ground = sample(c.path, c.s, 'y'), roll = clamp(-c.steer * c.v * 0.0012 - c.drift * 0.05, -0.12, 0.12) + (c.trick ? Math.min(1, c.trick / 0.36) * 6.2832 * (c.i & 1 ? 1 : -1) : 0), squat = c.air ? 0 : Math.sin(this.time * 40 + c.i) * 0.012 * Math.min(1, c.v / 40);
-      if (y - ground < 12) this.shadow(x, Math.min(y, ground + (c.path.gap ? 0 : 0)), z, yaw, 1.15, 2.25, clamp(0.68 - (y - ground) * 0.09, 0.15, 0.68));
-      gl.uniform1f(this.p.car.u.uNear, c === lead ? 0 : lead === me && me.human ? 7 : 3.6); if (c === lead) gl.uniform3f(this.p.car.u.uLampPos, 0, -9999, 0); else if (lit !== 1) { lit = 1; this.lampAt(this.p.car.u, me); }
+      if (y - ground < 12 && (c === lead || D > 42)) this.shadow(x, Math.min(y, ground + (c.path.gap ? 0 : 0)), z, yaw, 1.15, 2.25, clamp(0.68 - (y - ground) * 0.09, 0.15, 0.68));
+      gl.uniform1f(this.p.car.u.uNear, c === lead ? 0 : lead === me && me.human ? 8 : 3.6); if (c === lead) gl.uniform3f(this.p.car.u.uLampPos, 0, -9999, 0); else if (lit !== 1) { lit = 1; this.lampAt(this.p.car.u, me); }
       if (c === lead) lit = 0; this.carModel(c.def.id, x, y + squat + (c.trick ? 1 : 0) * 0.5, z, yaw, c.pitch + (c.burning ? 0.035 : 0) - (c.in.brake ? 0.03 : 0), roll, 1.08, { steer: -c.steer * 0.42 + c.drift * 0.35, spin: c.wheel, brake: c.in.brake || !c.alive, paint: this.color(c.paint), stripe: this.color(c.stripe) });
     }
-    if (!lit) this.lampAt(this.p.car.u, me); gl.uniform1f(this.p.car.u.uNear, 7);
+    if (!lit) this.lampAt(this.p.car.u, me); gl.uniform1f(this.p.car.u.uNear, 6);
     for (const t of race.traffic) if (t.on) { let x = mix(t.px, t.x, a), y = mix(t.py, t.y, a), z = mix(t.pz, t.z, a); if ((x - cam.x) ** 2 + (z - cam.z) ** 2 > 520 * 520) continue; let yaw = t.h, roll = 0, pitch = 0; if (t.hit) { const q = race.time - t.hit; x += Math.sin(t.h) * t.hv * 0.8 * q - Math.cos(t.h) * t.side * 11 * q; z += Math.cos(t.h) * t.hv * 0.8 * q + Math.sin(t.h) * t.side * 11 * q; y += Math.max(0, 14 * q - 17 * q * q) + 0.2; yaw += q * 5; roll = q * 7; pitch = q * 4; } else this.shadow(x, y, z, yaw, 1.2, 2.5); this.carModel(t.model, x, y, z, yaw, pitch, roll, 1.12, { spin: race.time * 40, paint: this.color(['#8c8792', '#c9b89a', '#5d6f7c', '#a08a72', '#7d8a72'][t.kind % 5]) }); }
   }
 

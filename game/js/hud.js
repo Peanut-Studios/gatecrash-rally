@@ -81,7 +81,7 @@ export class Hud {
       const q = race.track.parts[opt.pick], cw = 196, x0 = W / 2 - cw * 1.5 - 12; for (let k = 0; k < 3; k++) { const p = PARTS[q.pick[k]], on = opt.lane === k, x = x0 + k * (cw + 12), n = me.mods[p.id], y = on ? 20 : 14; this.rect(x, y, cw, 96, on ? hex(p.color) : INK, on ? 0.96 : 0.74, 8); if (on) this.rect(x - 1, y + 96, cw, 6, CREAM, 1); this.text('mid', p.short, x + cw / 2 + 4, y + 26, CREAM, 0.5); const words = p.text.split(' '); let a = ''; while (words.length && this.width('small', a + words[0]) < cw - 24) a += words.shift() + ' '; this.text('small', a.trim(), x + cw / 2 + 2, y + 54, CREAM, 0.5, 0.95); if (words.length) { let b = words.join(' '); this.text('small', b, x + cw / 2 + 2, y + 74, CREAM, 0.5, 0.95, Math.min(1, (cw - 14) / this.width('small', b))); } if (n) for (let i = 0; i < n; i++) this.rect(x + 12 + i * 10, y + 86, 7, 5, GOLD); }
     }
     // Speed and nitro
-    const x = W - 300, y = H - 108, tank = race.tank(me), k = clamp(me.nitro / tank, 0, 1), ready = me.nitro >= T.minBurn;
+    const x = W - 352, y = H - 108, tank = race.tank(me), k = clamp(me.nitro / tank, 0, 1), ready = me.nitro >= T.minBurn;
     this.rect(x, y, 276, 86, INK, 0.82, 14); this.text('big', Math.round(me.v * KMH), x + 164, y + 22, CREAM, 1); this.text('small', 'km/h', x + 172, y + 43, CREAM, 0, 0.7);
     this.text('small', me.burning ? 'BURNING' : ready ? 'NITRO' : 'EMPTY', x + 262, y + 14, me.burning ? GOLD : ready ? CREAM : [0.6, 0.56, 0.6], 1);
     const bars = 14; for (let i = 0; i < bars; i++) { const on = k * bars > i + 0.25; this.rect(x + 16 + i * 17.4, y + 62, 14, 14, on ? (me.burning ? (Math.floor(race.time * 20 + i) & 1 ? CREAM : GOLD) : [0.23, 0.73, 0.78]) : [0.32, 0.3, 0.36], 1, 3); }
