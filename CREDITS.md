@@ -2,7 +2,7 @@
 
 | Asset | Source | License |
 | --- | --- | --- |
-| Vehicles in `game/assets/models.bin` | Car Kit by Kenney, https://kenney.nl/assets/car-kit | CC0 1.0 |
+| Traffic, and the bodies and wheels of the race cars, in `game/assets/models.bin` (the rest of each race car is made in `tools/war_cars.mjs`) | Car Kit by Kenney, https://kenney.nl/assets/car-kit | CC0 1.0 |
 | Trees, plants, rocks, tents | Nature Kit by Kenney, https://kenney.nl/assets/nature-kit | CC0 1.0 |
 | Grandstands, barriers, lamp posts | Racing Kit by Kenney, https://kenney.nl/assets/racing-kit | CC0 1.0 |
 | Windmill | Minigolf Kit by Kenney, https://kenney.nl/assets/minigolf-kit | CC0 1.0 |

@@ -1,9 +1,11 @@
 // Packs the CC0 Kenney models this game uses into game/assets/models.bin + models.json.
 // Usage: node tools/import_models.mjs <folder with the kits>   (see CREDITS.md for where they come from)
 // Vertex (16 bytes): int16 x,y,z, uint16 part (0 body, 1-4 wheels), int8 nx,ny,nz,0, uint8 r,g,b,flag.
+// Parts 5 and 6 turn as well: 5 on an axle across the car, 6 on one along it.
 // Flags: 0 plain, 1 tinted per instance (paint, leaves, rock; r is the shade), 2 lamp, 3 brake light, 4 window.
 import fs from 'node:fs';
 import path from 'node:path';
+import { WAR, Weld } from './war_cars.mjs';
 
 const ROOT = process.argv[2];
 if (!ROOT) { console.error('Usage: node tools/import_models.mjs <kits folder>'); process.exit(1); }
@@ -11,9 +13,10 @@ const CAR = 'carkit_v1.4/Models/OBJ format', NAT = 'kenney_natureKit_2.1/Models/
 const GOLF = 'minigolf-kit-2.0/Models/OBJ format', HEX = 'kenney_hexagonkit_1/Models/OBJ format', BOAT = 'kenney_watercraft_updated/Models';
 
 // h = finished height in metres, s = plain scale.
-const LIST = [];
+const LIST = [], WHEEL_OF = [1, 2, 3, 4];
 const add = (dir, o, names) => { for (const n of names.split(' ')) { const [src, as] = n.split(':'); LIST.push({ dir, src, as: as || src, ...o }); } };
 add(CAR, { s: 2.05, car: true }, 'sedan sedanSports hatchbackSports suv suvLuxury taxi police van truck ambulance delivery firetruck garbageTruck race raceFuture tractor tractorPolice tractorShovel');
+for (const id of Object.keys(WAR)) LIST.push({ dir: CAR, src: id, as: 'war_' + id, s: 2.05, car: true, war: WAR[id] });
 add(NAT, { h: 11 }, 'tree_palm tree_palmBend tree_palmDetailedTall tree_pineTallA tree_pineTallB tree_pineTallC tree_pineTallD tree_tall');
 add(NAT, { h: 8 }, 'tree_default tree_oak tree_fat tree_simple tree_thin tree_cone tree_pineRoundA tree_pineRoundC tree_pineDefaultA');
 add(NAT, { h: 5 }, 'tree_palmShort cactus_tall statue_obelisk statue_head statue_column');
@@ -68,19 +71,27 @@ for (const m of LIST) {
   // Cars drive toward +z.
   if (m.car) { const z = (p) => { let a = 0, n = 0; for (const t of tris) if (t[4] === p) for (let k = 0; k < 3; k++) { a += v[t[k]][2]; n++; } return a / n; }; if (z(3) < z(1)) flip = -1; }
   const place = (p) => [(p[0] - cx) * s * flip, (p[1] - lo[1]) * s, (p[2] - cz) * s * flip];
-  const max = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) * s, q = 32000 / max;
+  let wars = null;
+  if (m.war) { // the body goes up and gets wider, the wheels get bigger and move out, and the rest is welded on
+    const W = m.war, box = WHEEL_OF.map((k) => { const a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9]; for (const t of tris) if (t[4] === k) for (let i = 0; i < 3; i++) place(v[t[i]]).forEach((x, n) => { a[n] = Math.min(a[n], x); b[n] = Math.max(b[n], x); }); return { c: a.map((x, i) => (x + b[i]) / 2), r: (b[1] - a[1]) / 2 }; });
+    const H = box.map((b, i) => { const [f, , out] = W.wheels[i < 2 ? 0 : 1]; return [b.c[0] + Math.sign(b.c[0]) * out, b.r * f, b.c[2] * W.stretch[2]]; });
+    const w = new Weld(); W.build(w, H);
+    wars = { H, hub5: w.hub5, hub6: w.hub6, tris: tris.map(([a, b, c, mt, pt]) => [...[a, b, c].map((i) => { const p = place(v[i]); if (!pt) return [p[0] * W.stretch[0], p[1] * W.stretch[1] + W.lift, p[2] * W.stretch[2]]; const [f, wide] = W.wheels[pt < 3 ? 0 : 1], q = box[pt - 1], h = H[pt - 1]; return [h[0] + (p[0] - q.c[0]) * wide, h[1] + (p[1] - q.c[1]) * f, h[2] + (p[2] - q.c[2]) * f]; }), (pt && WHEEL[mt]) || (mt === 'paintWhite' && WHITE_PAINT.has(m.src) ? [255, 0, 0, 1] : COL[mt]), pt]).concat(w.tris) };
+    lo = [1e9, 1e9, 1e9]; hi = [-1e9, -1e9, -1e9]; for (const t of wars.tris) for (let k = 0; k < 3; k++) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], t[k][a]); hi[a] = Math.max(hi[a], t[k][a]); }
+  }
+  const max = wars ? Math.max(...lo.map(Math.abs), ...hi.map(Math.abs)) : Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) * s, q = 32000 / max, k1 = wars ? 1 : s;
   const seen = new Map(), verts = [], index = [];
   const hubs = [0, 1, 2, 3].map(() => ({ lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9] }));
-  for (const [a, b, c, mt, pt] of tris) {
-    const P = [a, b, c].map((i) => place(v[i]));
+  for (const [a, b, c, mt, pt] of wars ? wars.tris : tris) {
+    const P = wars ? [a, b, c] : [a, b, c].map((i) => place(v[i]));
     const u = P[1].map((x, i) => x - P[0][i]), w = P[2].map((x, i) => x - P[0][i]);
     let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
     const len = Math.hypot(...n); if (len < 1e-7) continue; n = n.map((x) => Math.round(x / len * 120));
-    let col = (pt && WHEEL[mt]) || COL[mt];
+    let col = wars ? mt : (pt && WHEEL[mt]) || COL[mt];
     if (!col) { console.error('no colour for', mt, 'in', m.src); col = [255, 0, 255]; }
     if (mt === 'paintWhite' && WHITE_PAINT.has(m.src)) col = [255, 0, 0, 1];
     for (const p of P) {
-      if (pt) for (let i = 0; i < 3; i++) { hubs[pt - 1].lo[i] = Math.min(hubs[pt - 1].lo[i], p[i]); hubs[pt - 1].hi[i] = Math.max(hubs[pt - 1].hi[i], p[i]); }
+      if (pt && !wars) for (let i = 0; i < 3; i++) { hubs[pt - 1].lo[i] = Math.min(hubs[pt - 1].lo[i], p[i]); hubs[pt - 1].hi[i] = Math.max(hubs[pt - 1].hi[i], p[i]); }
       const key = [...p.map((x) => Math.round(x * q)), pt, ...n, col[0], col[1], col[2], col[3] || 0];
       const k = key.join(); let i = seen.get(k);
       if (i === undefined) { i = verts.length; seen.set(k, i); verts.push(key); }
@@ -92,8 +103,11 @@ for (const m of LIST) {
   verts.forEach((e, i) => { const o = i * 16; vb.writeInt16LE(e[0], o); vb.writeInt16LE(e[1], o + 2); vb.writeInt16LE(e[2], o + 4); vb.writeUInt16LE(e[3], o + 6); vb.writeInt8(e[4], o + 8); vb.writeInt8(e[5], o + 9); vb.writeInt8(e[6], o + 10); vb.writeUInt8(e[7], o + 12); vb.writeUInt8(e[8], o + 13); vb.writeUInt8(e[9], o + 14); vb.writeUInt8(e[10], o + 15); });
   index.forEach((x, i) => ib.writeUInt16LE(x, i * 2));
   const r2 = (x) => Math.round(x * 1000) / 1000;
-  meta[m.as] = { v: offset, vn: verts.length, i: offset + vb.length, in: index.length, q: 1 / q, size: [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]].map((x) => r2(x * s)) };
-  if (m.car) meta[m.as].hubs = hubs.map((h) => h.lo.map((x, i) => r2((x + h.hi[i]) / 2)));
+  meta[m.as] = { v: offset, vn: verts.length, i: offset + vb.length, in: index.length, q: 1 / q, size: [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]].map((x) => r2(x * k1)) };
+  if (m.car) meta[m.as].hubs = wars ? [...wars.H, wars.hub5 || [0, 0, 0], wars.hub6 || [0, 0, 0]].map((h) => h.map(r2)) : hubs.map((h) => h.lo.map((x, i) => r2((x + h.hi[i]) / 2))); if (wars) { // the bodywork alone, without what sticks out: dents are measured on it
+    const a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9]; for (const t of wars.tris.slice(0, tris.length)) if (!t[4]) for (let k = 0; k < 3; k++) for (let i = 0; i < 3; i++) { a[i] = Math.min(a[i], t[k][i]); b[i] = Math.max(b[i], t[k][i]); }
+    meta[m.as].size = [b[0] - a[0], b[1], b[2] - a[2]].map(r2); meta[m.as].pipes = m.war.pipes; meta[m.as].tall = r2(hi[1]);
+  }
   chunks.push(vb, ib); offset += vb.length + ib.length;
 }
 fs.writeFileSync('game/assets/models.bin', Buffer.concat(chunks));

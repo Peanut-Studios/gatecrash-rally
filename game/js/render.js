@@ -41,7 +41,7 @@ void main() { float s = sin(iA.w), c = cos(iA.w); vec3 p = aP.xyz * uQ * iB.w; p
   vF = floor(aC.a * 255. + .5); vCol = vF == 1. ? iB.rgb * aC.r : aC.rgb; if (vF == 1.) vF = 0.; if (vF == 4. && uNight > .3) vCol = vec3(1., .82, .45); vPos = p; vL = lightOf(n); vDist = distance(p, uCam); gl_Position = uVP * vec4(p, 1.); }`;
 const CAR_V = `${HEAD}${LIGHT}
 layout(location=0) in vec4 aP; layout(location=1) in vec3 aN; layout(location=2) in vec4 aC;
-uniform mat4 uVP, uM; uniform float uQ, uSteer, uSpin, uBrake, uWhite, uDent[8], uBent; uniform vec3 uHub[4], uPaint, uSize; uniform int uLost;
+uniform mat4 uVP, uM; uniform float uQ, uSteer, uSpin, uBrake, uWhite, uDent[8], uBent; uniform vec3 uHub[6], uPaint, uSize; uniform int uLost;
 out vec3 vPos, vO;
 float h3(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); }
 // Bodywork gives way where it was hit: eight sides, each with its own depth. The same corner always moves the same way, so nothing tears.
@@ -53,8 +53,9 @@ void crumple(inout vec3 p, inout vec3 n, inout float worn) {
 } flat out vec3 vCol; flat out vec3 vL; flat out float vF; out float vDist;
 void main() {
   vec3 p = aP.xyz * uQ, n = aN; int w = int(aP.w + .5); float worn = 0.;
-  if (w == 0 && uBent > 0.) crumple(p, n, worn);
-  if (w > 0) { vec3 h = uHub[w - 1]; p -= h; if ((uLost >> (w - 1) & 1) == 1) p *= 0.; float s = sin(uSpin), c = cos(uSpin); p.yz = vec2(p.y * c - p.z * s, p.y * s + p.z * c); n.yz = vec2(n.y * c - n.z * s, n.y * s + n.z * c); if (w > 2) { s = sin(uSteer); c = cos(uSteer); p.xz = vec2(p.x * c + p.z * s, p.z * c - p.x * s); n.xz = vec2(n.x * c + n.z * s, n.z * c - n.x * s); } if (uBent > 0.) { float d = uDent[w == 1 ? 5 : w == 2 ? 3 : w == 3 ? 7 : 1] * .32 * sign(h.x); s = sin(d); c = cos(d); p.xy = vec2(p.x * c - p.y * s, p.x * s + p.y * c); } p += h; }
+  if (w > 4) { vec3 h = uHub[w - 1]; p -= h; float s = sin(uSpin * .37), c = cos(uSpin * .37); if (w == 5) { p.yz = vec2(p.y * c - p.z * s, p.y * s + p.z * c); n.yz = vec2(n.y * c - n.z * s, n.y * s + n.z * c); } else { p.xy = vec2(p.x * c - p.y * s, p.x * s + p.y * c); n.xy = vec2(n.x * c - n.y * s, n.x * s + n.y * c); } p += h; }
+  if ((w == 0 || w > 4) && uBent > 0.) crumple(p, n, worn);
+  if (w > 0 && w < 5) { vec3 h = uHub[w - 1]; p -= h; if ((uLost >> (w - 1) & 1) == 1) p *= 0.; float s = sin(uSpin), c = cos(uSpin); p.yz = vec2(p.y * c - p.z * s, p.y * s + p.z * c); n.yz = vec2(n.y * c - n.z * s, n.y * s + n.z * c); if (w > 2) { s = sin(uSteer); c = cos(uSteer); p.xz = vec2(p.x * c + p.z * s, p.z * c - p.x * s); n.xz = vec2(n.x * c + n.z * s, n.z * c - n.x * s); } if (uBent > 0.) { float d = uDent[w == 1 ? 5 : w == 2 ? 3 : w == 3 ? 7 : 1] * .32 * sign(h.x); s = sin(d); c = cos(d); p.xy = vec2(p.x * c - p.y * s, p.x * s + p.y * c); } p += h; }
   vO = vec3(p.x, p.y, w > 0 ? 9. : p.z); vF = floor(aC.a * 255. + .5); vCol = vF == 1. ? uPaint * aC.r : aC.rgb; if (vF == 3.) vCol = mix(vCol * .75, vec3(1., .25, .12), uBrake); vCol = mix(vCol, vec3(1.), uWhite); if (worn > .3) { vCol = mix(vCol, vec3(.3, .28, .31), min(.75, worn * .8)); if (vF == 1. || vF == 2.) vF = 0.; }
   vec4 q = uM * vec4(p, 1.); vPos = q.xyz; vL = lightOf(normalize(mat3(uM) * n)); vDist = distance(q.xyz, uCam); gl_Position = uVP * q; }`;
 const CAR_F = `${HEAD}${FRAG}
@@ -215,15 +216,15 @@ export class Renderer {
     M[0] = (cy * cr + sy * sp * sr) * scale; M[1] = cp * sr * scale; M[2] = (-sy * cr + cy * sp * sr) * scale; M[3] = 0; M[4] = (-cy * sr + sy * sp * cr) * scale; M[5] = cp * cr * scale; M[6] = (sy * sr + cy * sp * cr) * scale; M[7] = 0; M[8] = sy * cp * scale; M[9] = -sp * scale; M[10] = cy * cp * scale; M[11] = 0; M[12] = x; M[13] = y; M[14] = z; M[15] = 1;
     if (o.R) { const R = o.R; for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) M[i * 4 + k] = R[i * 3 + k] * scale; M[12] = x - R[3] * o.hy; M[13] = y - R[4] * o.hy; M[14] = z - R[5] * o.hy; }
     gl.uniform1f(q.u.uBent, o.dent ? 1 : 0); gl.uniform1i(q.u.uLost, o.lost || 0); if (o.dent) { gl.uniform1fv(q.u.uDent, o.dent); gl.uniform3f(q.u.uSize, m.size[0] / 2, m.size[1], m.size[2] / 2); }
-    gl.bindVertexArray(this.carVao[id]); gl.uniformMatrix4fv(q.u.uM, false, M); gl.uniform1f(q.u.uQ, m.q); gl.uniform1f(q.u.uSteer, o.steer || 0); gl.uniform1f(q.u.uSpin, o.spin || 0); gl.uniform1f(q.u.uBrake, o.brake ? 1 : 0); gl.uniform1f(q.u.uWhite, o.white || 0); if (!m.hubF) m.hubF = new Float32Array(m.hubs.flat()); gl.uniform3fv(q.u.uHub, m.hubF); gl.uniform3fv(q.u.uPaint, o.paint); gl.uniform3fv(q.u.uStripe, o.stripe || o.paint); gl.drawElements(gl.TRIANGLES, m.in, gl.UNSIGNED_SHORT, m.i); this.stats.tris += m.in / 3;
+    gl.bindVertexArray(this.carVao[id]); gl.uniformMatrix4fv(q.u.uM, false, M); gl.uniform1f(q.u.uQ, m.q); gl.uniform1f(q.u.uSteer, o.steer || 0); gl.uniform1f(q.u.uSpin, o.spin || 0); gl.uniform1f(q.u.uBrake, o.brake ? 1 : 0); gl.uniform1f(q.u.uWhite, o.white || 0); if (!m.hubF) { m.hubF = new Float32Array(18); m.hubF.set(m.hubs.flat()); } gl.uniform3fv(q.u.uHub, m.hubF); gl.uniform3fv(q.u.uPaint, o.paint); gl.uniform3fv(q.u.uStripe, o.stripe || o.paint); gl.drawElements(gl.TRIANGLES, m.in, gl.UNSIGNED_SHORT, m.i); this.stats.tris += m.in / 3;
   }
   // A still of one car for the garage, on nothing
-  portrait(id, paint, stripe, w, h) {
+  portrait(id, paint, stripe, w, h, yaw = 0.62, el = 0.3) {
     const gl = this.gl, fb = gl.createFramebuffer(), t = gl.createTexture(), d = gl.createRenderbuffer(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h); gl.bindRenderbuffer(gl.RENDERBUFFER, d); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, d);
     gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.disable(gl.BLEND);
-    const f = 1 / Math.tan(0.19), P = mat(), V = mat(), D = 12.5, el = 0.3, q = this.p.car; P[0] = f * h / w; P[5] = f; P[10] = -1.02; P[11] = -1; P[14] = -0.4; const ce = Math.cos(el), se = Math.sin(el); V[0] = 1; V[5] = ce; V[6] = se; V[9] = -se; V[10] = ce; V[15] = 1; V[13] = -0.75 * ce; V[14] = -0.75 * se - D;
+    const f = 1 / Math.tan(0.19), P = mat(), V = mat(), D = 14, q = this.p.car; P[0] = f * h / w; P[5] = f; P[10] = -1.02; P[11] = -1; P[14] = -0.4; const ce = Math.cos(el), se = Math.sin(el); V[0] = 1; V[5] = ce; V[6] = se; V[9] = -se; V[10] = ce; V[15] = 1; V[13] = -1.35 * ce; V[14] = -1.35 * se - D;
     gl.useProgram(q.p); gl.uniformMatrix4fv(q.u.uVP, false, mul4(P, V, mat())); gl.uniform3f(q.u.uCam, 0, 0, 0); gl.uniform3f(q.u.uSun, 0.35, 0.72, 0.6); gl.uniform3f(q.u.uLit, 1.06, 1.03, 0.96); gl.uniform3f(q.u.uShade, 0.5, 0.46, 0.6); gl.uniform3f(q.u.uFog, 0, 0, 0); gl.uniform2f(q.u.uFogAt, 900, 1000); gl.uniform1f(q.u.uNight, 0); gl.uniform1f(q.u.uNear, 0); gl.uniform3f(q.u.uLampPos, 0, 99, 0); gl.uniform3f(q.u.uLampDir, 0, 1, 0);
-    this.carModel(id, 0, 0, 0, 0.62, 0, 0, 1, { steer: 0.35, paint: this.color(paint), stripe: this.color(stripe) });
+    this.carModel('war_' + id, 0, 0, 0, yaw, 0, 0, 1, { steer: 0.35, paint: this.color(paint), stripe: this.color(stripe) });
     const a = new Uint8Array(w * h * 4), img = new ImageData(w, h); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a); for (let y = 0; y < h; y++) img.data.set(a.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
     gl.disable(gl.CULL_FACE); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); gl.deleteTexture(t); gl.deleteRenderbuffer(d); gl.bindVertexArray(null); return img;
   }
@@ -241,7 +242,7 @@ export class Renderer {
       const ground = sample(c.path, c.s, 'y'), roll = clamp(-c.steer * c.v * 0.0012 - c.drift * 0.05, -0.12, 0.12) + (c.trick ? Math.min(1, c.trick / 0.36) * 6.2832 * (c.i & 1 ? 1 : -1) : 0), squat = c.air ? 0 : Math.sin(this.time * 40 + c.i) * 0.012 * Math.min(1, c.v / 40);
       if (y - ground < 12 && (c === lead || D > 42)) this.shadow(x, Math.min(y, ground + (c.path.gap ? 0 : 0)), z, yaw, 1.15, 2.25, clamp(0.68 - (y - ground) * 0.09, 0.15, 0.68));
       gl.uniform1f(this.p.car.u.uNear, c === lead ? 0 : lead === me && me.human ? 8 : 3.6); if (c === lead) gl.uniform3f(this.p.car.u.uLampPos, 0, -9999, 0); else if (lit !== 1) { lit = 1; this.lampAt(this.p.car.u, me); }
-      if (c === lead) lit = 0; if (c.tum) { look.R = this.turning(c.tum, a); look.hy = c.tum.hy; look.brake = 0; this.carModel(c.def.id, x, y + c.tum.hy, z, 0, 0, 0, 1.08, look); } else this.carModel(c.def.id, x, y + squat + (c.trick ? 1 : 0) * 0.5, z, yaw, c.pitch + (c.burning ? 0.035 : 0) - (c.in.brake ? 0.03 : 0), roll, 1.08, look);
+      if (c === lead) lit = 0; if (c.tum) { look.R = this.turning(c.tum, a); look.hy = c.tum.hy; look.brake = 0; this.carModel('war_' + c.def.id, x, y + c.tum.hy, z, 0, 0, 0, 1.08, look); } else this.carModel('war_' + c.def.id, x, y + squat + (c.trick ? 1 : 0) * 0.5, z, yaw, c.pitch + (c.burning ? 0.035 : 0) - (c.in.brake ? 0.03 : 0), roll, 1.08, look);
     }
     if (!lit) this.lampAt(this.p.car.u, me); gl.uniform1f(this.p.car.u.uNear, 6);
     for (const t of race.traffic) if (t.on) { let x = mix(t.px, t.x, a), y = mix(t.py, t.y, a), z = mix(t.pz, t.z, a); if ((x - cam.x) ** 2 + (z - cam.z) ** 2 > 520 * 520) continue; const look = { spin: race.time * 40, paint: this.color(['#8c8792', '#c9b89a', '#5d6f7c', '#a08a72', '#7d8a72'][t.kind % 5]) }; if (t.tum) { look.R = this.turning(t.tum, a); look.hy = t.tum.hy; look.dent = WRECKED; look.spin = 0; this.carModel(t.model, x, y + t.tum.hy, z, 0, 0, 0, 1.12, look); if (t.tum.asleep) this.shadow(x, sample(t.tum.path, t.tum.s, 'y'), z, 0, 1.6, 1.8); } else { this.shadow(x, y, z, t.h, 1.2, 2.5); this.carModel(t.model, x, y, z, t.h, 0, 0, 1.12, look); } }

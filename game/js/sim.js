@@ -8,7 +8,7 @@ import { meet, strike, wrap, Tumble } from './crash.js';
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const carDef = (id) => CARS.find((c) => c.id === id) || CARS[0];
 export const HALF = 1.05, LONG = 4.3; // half a car's width, and the length two cars need
-const HL = LONG / 2, LIGHT = { sedan: 1, suvLuxury: 1.15, truck: 1.5, delivery: 1.4, van: 1.2, garbageTruck: 1.7 }; // what traffic weighs
+const LIGHT = { sedan: 1, suvLuxury: 1.15, truck: 1.5, delivery: 1.4, van: 1.2, garbageTruck: 1.7 }; // what traffic weighs
 
 export class Race {
   // opts: tour, seed, level (0-2), car (id), human (false = the player's seat is driven too), skill (of that driver)
@@ -194,7 +194,7 @@ export class Race {
     if (hard) this.say('land', c);
   }
   walls(c, wl, wr, sl, sr, dt) {
-    const hi = wr + sr - HALF, lo = -(wl + sl - HALF);
+    const w = c.def.hw, hi = wr + sr - w, lo = -(wl + sl - w);
     if (c.d <= hi && c.d >= lo) return;
     const out = c.d > hi ? 1 : -1, hit = Math.max(0, Math.sin(c.th) * out * c.v + c.dv * out);
     c.d = out > 0 ? hi : lo; c.th = out * Math.min(0, -Math.abs(c.th) * 0.35 - 0.015); c.dv = -out * Math.min(6, hit * 0.25);
@@ -279,7 +279,7 @@ export class Race {
         const dd = b.d - a.d, rear = ds > 0 ? a : b, gap = Math.abs(ds);
         const far = T.draftFar * (1 + rear.mods.tow * 0.3 + (rear.def.perk === 'draft' ? 0.35 : 0));
         if (gap > T.draftNear && gap < far && Math.abs(dd) < T.draftSide && rear.v > 26 && !rear.air) rear.towed = Math.max(rear.towed, 1);
-        if (gap < 5 && Math.abs(dd) < 5 && Math.abs(a.y - b.y) < 1.7) { this.bump(a, b); if (!a.alive) break; }
+        if (gap < 5.6 && Math.abs(dd) < 5.6 && Math.abs(a.y - b.y) < 1.7) { this.bump(a, b); if (!a.alive) break; }
       }
     }
     for (const c of L) if (c.alive && c.fallT <= 0) { for (const o of L) if (c.alive && o.tum && !o.hidden) this.hitLoose(c, o.tum); if (c.alive) for (const t of this.traffic) if (c.alive && t.on && t.tum) this.hitLoose(c, t.tum); }
@@ -291,7 +291,7 @@ export class Race {
   // A car as a flat box on the road. A burning car hits as if it were heavier.
   box(c) {
     const b = c.bx || (c.bx = {}), im = 1 / (this.weight(c) * (c.burning ? T.burnMass : 1));
-    b.s = c.s; b.d = c.d; b.phi = c.th + c.body + c.slip; b.hl = HL; b.hw = HALF; b.vs = c.v * Math.cos(c.th); b.vd = c.v * Math.sin(c.th) + c.dv; b.om = c.om; b.im = im; b.ii = im * 3 / (HL * HL + HALF * HALF);
+    b.s = c.s; b.d = c.d; b.phi = c.th + c.body + c.slip; b.hl = c.def.hl; b.hw = c.def.hw; b.vs = c.v * Math.cos(c.th); b.vd = c.v * Math.sin(c.th) + c.dv; b.om = c.om; b.im = im; b.ii = im * 3 / (b.hl * b.hl + b.hw * b.hw);
     b.vs0 = b.vs; b.vd0 = b.vd; b.om0 = b.om; return b;
   }
   // Give a car what the hit did to it. Returns the change of speed it felt.
@@ -301,7 +301,7 @@ export class Race {
     return Math.hypot(x, y);
   }
   // Which of the eight sides of a car a point is on: 0 front, 2 right, 4 back, 6 left
-  side(b, k) { const x = k.px - b.s, y = k.py - b.d, c = Math.cos(b.phi), s = Math.sin(b.phi); return Math.round(Math.atan2((y * c - x * s) / HALF, (x * c + y * s) / HL) / (Math.PI / 4)) & 7; }
+  side(b, k) { const x = k.px - b.s, y = k.py - b.d, c = Math.cos(b.phi), s = Math.sin(b.phi); return Math.round(Math.atan2((y * c - x * s) / b.hw, (x * c + y * s) / b.hl) / (Math.PI / 4)) & 7; }
 
   bump(a, b) {
     const A = this.box(a), B = this.box(b), k = meet(A, B); if (!k) return;
@@ -315,7 +315,8 @@ export class Race {
     const front = b.s > a.s ? b : a, rear = front === a ? b : a, ff = front === a ? fa : fb, zf = front === a ? za : zb;
     if (rear.burning && !front.burning && front.safeT <= 0 && front.spinT <= 0 && ff > 2.5 && zf >= 3 && zf <= 5) this.spinOut(front, rear, front.d - rear.d);
     const soft = a.me || b.me ? 1 : T.dmgRival; // rivals knock about all race long, mostly out of sight
-    this.hurt(a, fa * soft * (a.burning ? T.burnArmour : 1), za, b); this.hurt(b, fb * soft * (b.burning ? T.burnArmour : 1), zb, a);
+    const nose = (z) => z < 2 || z === 7, take = (c, z, o, zo) => soft * (c.burning ? T.burnArmour : 1) * (nose(z) ? c.def.nose || 1 : 1) * (nose(zo) ? o.def.bite || 1 : 1);
+    this.hurt(a, fa * take(a, za, b, zb), za, b); this.hurt(b, fb * take(b, zb, a, za), zb, a);
   }
   spinOut(c, by, off) {
     const turn = T.spinKick * (c.def.perk === 'tough' ? 0.6 : 1) * Math.pow(0.8, c.mods.ram), dir = Math.sign(c.om) || Math.sign(off) || 1;
@@ -351,7 +352,7 @@ export class Race {
   }
   throwCar(c, lift) {
     const o = place(c.path, c.s, c.d, {}), th = c.th, vs = c.v * Math.cos(th), vd = c.v * Math.sin(th) + c.dv, S = Math.sin(o.h), C = Math.cos(o.h), w = (this.rng.next() < 0.5 ? -1 : 1) * (3 + this.rng.next() * 3) * lift, h = o.h - th - c.body - c.slip;
-    c.tum = new Tumble({ path: c.path, s: c.s, d: c.d, y: c.y, h, vx: vs * S - vd * C, vz: vs * C + vd * S, vy: (5 + this.rng.next() * 4 + c.v * 0.06) * lift, wx: Math.cos(h) * c.v * 0.1 * lift + Math.sin(h) * w, wy: -c.om * 0.5, wz: -Math.sin(h) * c.v * 0.1 * lift + Math.cos(h) * w, hx: HALF, hy: 0.8, hz: HL, m: this.weight(c) * 0.7, pitch: c.pitch });
+    c.tum = new Tumble({ path: c.path, s: c.s, d: c.d, y: c.y, h, vx: vs * S - vd * C, vz: vs * C + vd * S, vy: (5 + this.rng.next() * 4 + c.v * 0.06) * lift, wx: Math.cos(h) * c.v * 0.1 * lift + Math.sin(h) * w, wy: -c.om * 0.5, wz: -Math.sin(h) * c.v * 0.1 * lift + Math.cos(h) * w, hx: c.def.hw, hy: 0.95, hz: c.def.hl, m: this.weight(c) * 0.7, pitch: c.pitch });
     c.v = 0; c.burning = false; c.drift = 0; c.spinT = 0; c.air = false; c.kickT = 0;
   }
   // Tumbling things: wrecks and thrown traffic

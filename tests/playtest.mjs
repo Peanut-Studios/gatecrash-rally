@@ -18,7 +18,7 @@ const GAS = { steer: 0, gas: 1, brake: 0, drift: false, nitro: false };
 
 // ---- data
 check(SLOTS.length === 6 && SLOTS.every((n, i) => n < (i ? SLOTS[i - 1] : FIELD)) && SLOTS[5] === 1, 'every gate lets fewer through, and the last lets one');
-check(CARS.length === 12 && CARS.every((c) => models[c.id]?.hubs) && CARS[0].need === 0, 'twelve cars, each with a model and wheels, the first one free');
+check(CARS.length === 12 && CARS.every((c) => models['war_' + c.id]?.hubs && models['war_' + c.id].pipes.length && c.hl > 1.9 && c.hw > 1) && CARS[0].need === 0, 'twelve cars, each with a model and wheels, the first one free');
 check(TOURS.every((t) => t.legs.length === 6 && t.legs.every((l) => BIOMES[l[0]] && PALETTES[l[1]] && songOf(l[0], PALETTES[l[1]].night))), 'every road has six legs with a place, a light and a song');
 check(Object.values(BIOMES).every((b) => b.plants.every(([n]) => models[n])), 'every plant and building has a model');
 
