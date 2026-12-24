@@ -1,29 +1,175 @@
-// All tuning numbers and content. Pure data, no logic.
-// SAMPLE GAME: replace with your own game's data.
+// All content and tuning. Pure data: no DOM, runs in Node.
 
-export const RULES = {
-  lanes: 5,
-  hearts: 3,
-  startWindow: 1.4, // seconds the slime stays in a lane at first
-  minWindow: 0.3,
-  speedUp: 0.97, // window multiplier after every smack
-  gap: 0.5, // pause between slimes
+export const TITLE = 'Gatecrash Rally';
+export const FIELD = 24;                       // cars at the start
+export const SLOTS = [18, 13, 9, 6, 3, 1];     // how many each gate lets through
+export const STEP = 1 / 120;                   // rules step
+export const KMH = 4.1;                        // metres per second to the number on the dashboard
+
+// ---------------------------------------------------------------- driving
+export const T = {
+  top: 60, accel: 21, brake: 46, drag: 9,
+  grip: 35, slide: 63, yaw: 1.7, yawSlide: 2.0,    // sideways grip (m/s2) and the most a car can turn (rad/s)
+  follow: 0.22,                                    // how much of a bend the road takes for you
+  gravity: 34, ramp: 0.19,
+  tiers: [0.75, 1.65, 2.8], kick: [0, 0.5, 0.85, 1.3], kickTop: 0.2, kickPush: [0, 5, 8, 11], tierNitro: [0, 6, 13, 24],
+  tank: 100, burn: 34, nitroTop: 0.27, nitroAccel: 34, minBurn: 12,
+  draftNear: 3, draftFar: 26, draftSide: 1.7, draftTop: 0.075, draftFill: 9,
+  cell: 20, nearMiss: 7, smash: 16, trick: 12, trickTime: 0.36,
+  rough: 0.6, dirt: 0.95, dirtGrip: 0.86,
+  spin: 1.05, spinSafe: 2.2,
 };
 
-// The look of the play area (canvas backdrop).
-export const THEME = {
-  sky: ['#1b1631', '#2e2347', '#53365c', '#8c4f63', '#d27b5f'],
-  far: '#2b2240', mid: '#22303a', ground: '#3b4a2c', ground2: '#2c3822', road: '#6a5a40',
+// ---------------------------------------------------------------- vehicles
+// top, accel, grip, mass are around 1. `need` is how many gates you must have survived, in all your races, to own it.
+export const CARS = [
+  { id: 'hatchbackSports', name: 'Biscuit', about: 'Does everything well enough.', top: 1, accel: 1, grip: 1, mass: 1, need: 0, paint: '#e8472b', stripe: '#fff1d6' },
+  { id: 'taxi', name: 'Night Shift', about: 'Squeezing past anything fills twice the nitro.', top: 0.99, accel: 1.04, grip: 1.02, mass: 1, need: 0, paint: '#f3b62c', stripe: '#2a2730', perk: 'near' },
+  { id: 'van', name: 'Tour Van', about: 'Tows itself along: the longest slipstream.', top: 0.985, accel: 0.98, grip: 1, mass: 1.15, need: 0, paint: '#2f8f83', stripe: '#fff1d6', perk: 'draft' },
+  { id: 'suv', name: 'Muddy', about: 'Grass and dirt barely slow it.', top: 0.985, accel: 1, grip: 1.02, mass: 1.15, need: 5, paint: '#6d8f3a', stripe: '#fff1d6', perk: 'rough' },
+  { id: 'police', name: 'Off Duty', about: 'Starts every leg with some nitro.', top: 1.005, accel: 1.02, grip: 0.99, mass: 1.05, need: 10, paint: '#2d4f7c', stripe: '#fff1d6', perk: 'start' },
+  { id: 'tractor', name: 'Harvest', about: 'Slow, turns on a plate, does not care where the road is.', top: 0.965, accel: 1.18, grip: 1.16, mass: 1.25, need: 16, paint: '#c23b2a', stripe: '#f3b62c', perk: 'rough' },
+  { id: 'sedanSports', name: 'Sunday Best', about: 'Long slides charge faster.', top: 1.01, accel: 0.98, grip: 1.02, mass: 0.95, need: 24, paint: '#7a4bb0', stripe: '#f3b62c', perk: 'slide' },
+  { id: 'ambulance', name: 'Siren', about: 'Shrugs off a spin in half the time.', top: 1, accel: 1, grip: 0.98, mass: 1.25, need: 34, paint: '#f0ead8', stripe: '#d8392b', perk: 'tough' },
+  { id: 'garbageTruck', name: 'Bin Day', about: 'The heaviest shove in the field.', top: 1, accel: 0.94, grip: 0.96, mass: 1.6, need: 46, paint: '#3f9a62', stripe: '#f3b62c', perk: 'ram' },
+  { id: 'firetruck', name: 'Big Red', about: 'Heavy, with a tank to match.', top: 1.01, accel: 0.93, grip: 0.95, mass: 1.5, need: 60, paint: '#cf2f2a', stripe: '#fff1d6', perk: 'tank' },
+  { id: 'race', name: 'Slipper', about: 'Fast and fragile. Hates grass.', top: 1.03, accel: 1.02, grip: 1.06, mass: 0.72, need: 80, paint: '#ff7a1f', stripe: '#2a2730', perk: 'fragile' },
+  { id: 'raceFuture', name: 'Tomorrow', about: 'Quickest there is, for whoever can hold it.', top: 1.045, accel: 1.05, grip: 0.97, mass: 0.75, need: 110, paint: '#e9e2cf', stripe: '#e8472b', perk: 'fragile' },
+];
+export const TRAFFIC = ['sedan', 'suvLuxury', 'truck', 'delivery', 'van', 'garbageTruck'];
+
+export const RIVALS = ['Dot', 'Marlowe', 'Big Ines', 'Tuck', 'Vera K', 'Otis', 'Pepper', 'Sable', 'Juno', 'Rook', 'Hattie', 'Moss', 'Cricket', 'Dario', 'Wren', 'Boone', 'Fig', 'Lottie', 'Gus', 'Zephyr', 'Nell', 'Ozzy', 'Priya', 'Cass', 'Bram', 'Tilda'];
+export const PAINTS = ['#e8472b', '#f3b62c', '#2f8f83', '#6d8f3a', '#2d4f7c', '#7a4bb0', '#f0ead8', '#3f9a62', '#ff7a1f', '#c96f8e', '#4aa3c7', '#8c5a3a', '#d9c23a', '#37353f', '#b03a5b', '#7fb069'];
+
+// ---------------------------------------------------------------- parts
+// After every gate the road splits into three painted lanes. The lane you drive through bolts that part on.
+export const PARTS = [
+  { id: 'motor', name: 'Hot motor', short: 'MOTOR', text: 'Higher top speed', color: '#e8472b' },
+  { id: 'tyres', name: 'Soft tyres', short: 'TYRES', text: 'Turn tighter, slides charge faster', color: '#2f8f83' },
+  { id: 'tank', name: 'Big tank', short: 'TANK', text: 'More nitro, and some right now', color: '#4aa3c7' },
+  { id: 'ram', name: 'Bull bar', short: 'BULL BAR', text: 'Shove harder, spin less', color: '#6b6474' },
+  { id: 'tow', name: 'Tow scoop', short: 'SCOOP', text: 'Longer, stronger slipstream', color: '#7a4bb0' },
+  { id: 'springs', name: 'Long springs', short: 'SPRINGS', text: 'Rough ground and jumps cost less, tricks give more', color: '#6d8f3a' },
+];
+
+export const CLASSES = [
+  { id: 0, name: 'Rookie', pace: 0.9, smart: 0.35, rage: 0.12, text: 'Rivals leave gaps' },
+  { id: 1, name: 'Pro', pace: 0.95, smart: 0.65, rage: 0.4, text: 'Rivals fight for the gate' },
+  { id: 2, name: 'Ace', pace: 0.98, smart: 0.92, rage: 0.6, text: 'Rivals ram, draft and cut corners' },
+];
+
+// ---------------------------------------------------------------- road phrases
+// A leg is a list of phrases. Each piece: [length m, turn degrees (+ is away from the last bend's side), climb m].
+// The builder mirrors phrases by itself to keep the road heading the right way.
+// Extras: at = place in the phrase 0..1, d = place across the road -1..1.
+export const PHRASES = {
+  start: { p: [[230, 0, 0]] },
+  straight: { p: [[230, 0, 0]], x: [{ k: 'cells', at: 0.55, d: 0.55, n: 2 }] },
+  long: { p: [[400, 0, 0]], x: [{ k: 'cells', at: 0.35, d: -0.6, n: 2 }, { k: 'cells', at: 0.75, d: 0.6, n: 2 }] },
+  traffic: { p: [[420, 0, 0]], x: [{ k: 'traffic', at: 0.1, n: 5, gap: 75 }] },
+  sweep: { p: [[210, 62, 0], [60, 0, 0]], x: [{ k: 'cells', at: 0.45, d: 0.75, n: 2 }] },
+  bend: { p: [[40, 0, 0], [105, 72, 0], [70, 0, 0]] },
+  tight: { p: [[60, 0, 0], [82, 88, 0], [90, 0, 0]], x: [{ k: 'cells', at: 0.45, d: 0.8, n: 1 }] },
+  hairpin: { p: [[110, 0, 0], [100, 150, 0], [60, 0, 0], [125, -88, 0], [40, 0, 0]] },
+  hairpinUp: { p: [[90, 0, 6], [100, 150, 5], [60, 0, 5], [125, -88, 5], [40, 0, 0]] },
+  hairpinDown: { p: [[90, 0, -6], [100, 150, -5], [60, 0, -5], [125, -88, -5], [40, 0, 0]] },
+  ess: { p: [[95, 58, 0], [25, 0, 0], [95, -58, 0], [50, 0, 0]] },
+  esses: { p: [[80, 48, 0], [90, -66, 0], [90, 62, 0], [80, -44, 0], [40, 0, 0]], x: [{ k: 'cells', at: 0.5, d: 0, n: 1 }] },
+  chicane: { p: [[70, 0, 0], [48, 46, 0], [60, -58, 0], [40, 12, 0], [60, 0, 0]], x: [{ k: 'cones', at: 0.52, d: 0.9, n: 4 }] },
+  crest: { p: [[110, 0, 9], [100, 0, -9], [70, 0, 0]] },
+  hop: { p: [[90, 0, 0], [120, 0, 0], [80, 0, 0]], x: [{ k: 'ramp', at: 0.42, d: 0, w: 5 }, { k: 'cells', at: 0.6, d: 0, n: 1, air: 3 }] },
+  leap: { p: [[120, 0, 4], [150, 0, -14], [80, 0, 0]], x: [{ k: 'ramp', at: 0.36, d: 0, w: 9 }] },
+  climb: { p: [[90, 20, 9], [110, -34, 13], [90, 14, 9]] },
+  drop: { p: [[90, -20, -9], [120, 34, -15], [90, -14, -9]] },
+  dive: { p: [[70, 0, 2], [130, 30, -24], [60, 0, 0]] },
+  // Forks: the main road swings wide, the short way goes straight through on something worse.
+  forkDirt: { p: [[60, 0, 0], [125, 58, 0], [250, -116, 0], [125, 58, 0], [60, 0, 0]], fork: { a: 0.08, b: 0.93, w: 4.2, kind: 'dirt', x: [{ k: 'rocks', at: 0.35, d: 0.5 }, { k: 'rocks', at: 0.62, d: -0.55 }, { k: 'cells', at: 0.8, d: 0, n: 2 }] }, x: [{ k: 'cells', at: 0.5, d: 0.7, n: 2 }] },
+  forkJump: { p: [[60, 0, 0], [130, 62, 0], [260, -124, 0], [130, 62, 0], [70, 0, 0]], fork: { a: 0.08, b: 0.93, w: 3.8, kind: 'dirt', gap: true, x: [{ k: 'ramp', at: 0.3, d: 0, w: 3.8 }, { k: 'cells', at: 0.42, d: 0, n: 1, air: 4 }, { k: 'rocks', at: 0.72, d: 0.6 }] }, x: [{ k: 'cells', at: 0.35, d: 0.7, n: 2 }, { k: 'cells', at: 0.62, d: 0.7, n: 2 }] },
+  forkAlley: { p: [[50, 0, 0], [110, 60, 0], [70, 0, 0], [220, -120, 0], [70, 0, 0], [110, 60, 0], [50, 0, 0]], fork: { a: 0.07, b: 0.94, w: 3.6, kind: 'alley', x: [{ k: 'crates', at: 0.25, d: -0.5 }, { k: 'crates', at: 0.5, d: 0.55 }, { k: 'crates', at: 0.75, d: -0.4 }] }, x: [{ k: 'cells', at: 0.5, d: 0, n: 2 }] },
+  tunnel: { p: [[60, 0, 0], [240, 26, 0], [60, 0, 0]], tunnel: [0.16, 0.86] },
+  bridge: { p: [[420, 0, 0]], bridge: [0.03, 0.97], x: [{ k: 'traffic', at: 0.15, n: 3, gap: 95 }] },
+  bridgeBend: { p: [[120, 0, 6], [230, 48, 4], [120, 0, -10]], bridge: [0.04, 0.96] },
+  pinch: { p: [[60, 0, 0], [180, 0, 0], [60, 0, 0]], narrow: [0.25, 0.78, 5.5], x: [{ k: 'cells', at: 0.5, d: 0, n: 2 }] },
+  slick: { p: [[60, 0, 0], [120, 40, 0], [120, -40, 0], [40, 0, 0]], x: [{ k: 'slick', at: 0.32, d: 0.45, len: 34, w: 4 }, { k: 'slick', at: 0.68, d: -0.45, len: 34, w: 4 }] },
+  gate: { p: [[190, 0, 0]] },
 };
 
-// Which way each sprite PNG looks: 'left', 'right' or 'front'. Atlas sprites
-// face all sorts of ways, so check each one by eye when you add or swap it.
-// Characters must look at what they fight: draw with mustFlip (scene.js).
-export const FACING = {
-  slime: 'front',
+// ---------------------------------------------------------------- places
+// w = half the road's width, sh = grass beside it before the wall. `land` shapes the ground, `plants` dress it.
+export const BIOMES = {
+  coast: { name: 'The Coast', w: 9.5, sh: 6, land: 'coast', edge: 'post', plants: [['tree_palm', 5], ['tree_palmBend', 4], ['tree_palmDetailedTall', 2], ['tree_palmShort', 3], ['plant_bushLarge', 4], ['rock_largeA', 1], ['marquee', 0.4]], density: 0.75, sea: true },
+  farm: { name: 'The Flats', w: 9.5, sh: 7, land: 'rolling', edge: 'post', plants: [['tree_default', 4], ['tree_oak', 5], ['tree_fat', 3], ['plant_bushLarge', 4], ['windmill', 0.5], ['unit_house', 0.6], ['unit_mill', 0.25], ['crop_pumpkin', 3], ['log_stackLarge', 0.7]], density: 0.75, crops: true },
+  town: { name: 'Old Town', w: 8.5, sh: 1.6, land: 'flat', edge: 'rail', houses: true, plants: [['tree_thin', 3], ['tree_simple', 3], ['lightPostModern', 2]], density: 0.35 },
+  canyon: { name: 'Red Canyon', w: 9, sh: 5, land: 'canyon', edge: 'post', plants: [['cactus_tall', 5], ['cactus_short', 5], ['rock_tallA', 1.2], ['rock_tallE', 1.2], ['rock_tallH', 1.2], ['rock_largeC', 2], ['rock_largeE', 2]], density: 0.7 },
+  forest: { name: 'The Timbers', w: 8.5, sh: 5, land: 'hills', edge: 'post', plants: [['tree_default', 4], ['tree_oak', 5], ['tree_tall', 5], ['tree_fat', 3], ['tree_pineTallA', 4], ['tree_pineTallC', 4], ['tree_cone', 2], ['plant_bushLarge', 4], ['log_stackLarge', 0.8], ['mushroom_redTall', 0.5]], density: 1.7 },
+  snow: { name: 'White Pass', w: 8.5, sh: 4.5, land: 'pass', edge: 'rail', slippery: true, plants: [['tree_pineTallA', 5], ['tree_pineTallB', 4], ['tree_pineTallD', 5], ['tree_pineRoundA', 3], ['tree_pineRoundC', 3], ['rock_largeA', 1.5], ['rock_tallC', 1], ['tent_detailedClosed', 0.3]], density: 1.1 },
+  harbour: { name: 'The Docks', w: 9, sh: 1.4, land: 'harbour', edge: 'rail', cranes: true, plants: [['lightPostModern', 3], ['barrierRed', 2]], density: 0.3, sea: true },
+  city: { name: 'Downtown', w: 10, sh: 1.6, land: 'flat', edge: 'rail', towers: true, plants: [['lightPostModern', 4], ['tree_simple', 1.5]], density: 0.4 },
 };
 
-// True when a sprite must be mirrored to look the way it should ('left' or 'right').
-export function mustFlip(facing, want) {
-  return (facing === 'left' || facing === 'right') && facing !== want;
+// Light and colour of a leg. Hex in, turned to numbers by the painter. `leaf` and `rock` tint the plants.
+export const PALETTES = {
+  noon: { sky: ['#2f86c9', '#bfe3df'], sun: '#fff6cf', sunAt: [0.5, 0.75], lit: '#fff7e2', shade: '#7f95b8', ground: ['#d9c587', '#8fae58'], road: '#6d6a76', edge: ['#f4efe0', '#d8402f'], leaf: ['#3f9a52', '#5cb052', '#2f8560'], rock: '#c9b48e', water: ['#2a9bb0', '#7fd6cf'], hill: '#7fae9b', night: 0 },
+  gold: { sky: ['#4f9fc0', '#f6dfa0'], sun: '#fff0b0', sunAt: [-0.6, 0.45], lit: '#fff0cc', shade: '#8a86a6', ground: ['#c9b04a', '#9aa83e'], road: '#75706f', edge: ['#f7efd9', '#c9542c'], leaf: ['#7a9a34', '#b0a03a', '#5d8a3e'], rock: '#b8a88a', water: ['#3b8fa0', '#a6d8c0'], hill: '#b7a765', night: 0 },
+  siesta: { sky: ['#3c79b8', '#f3cfa6'], sun: '#fff2c4', sunAt: [0.7, 0.4], lit: '#fff0d2', shade: '#8c7fa3', ground: ['#c79f6a', '#b98e5c'], road: '#7d7270', edge: ['#f7efd9', '#2f6f8f'], leaf: ['#5d8a3e', '#78963c', '#466f45'], rock: '#c8a683', water: ['#2f8fa8', '#9ad4c8'], hill: '#c4926b', night: 0 },
+  redrock: { sky: ['#2b7fb5', '#f7d9a8'], sun: '#fff3c0', sunAt: [0.3, 0.6], lit: '#ffeccb', shade: '#8d6a8c', ground: ['#c9693a', '#a84a30'], road: '#7a6163', edge: ['#f7e6c4', '#2d4f7c'], leaf: ['#4f8a4a', '#6d9a4c', '#3f7a52'], rock: '#c65f36', water: ['#2f8fa8', '#9ad4c8'], hill: '#b8583a', night: 0 },
+  sunset: { sky: ['#4a3f86', '#ff9a56'], sun: '#ffe27a', sunAt: [0.0, 0.14], lit: '#ffc890', shade: '#6d4d86', ground: ['#a8553e', '#7d3f4c'], road: '#6a5364', edge: ['#ffe6c0', '#d8402f'], leaf: ['#6d6a3c', '#8a6a3a', '#54603f'], rock: '#a84a3c', water: ['#5a4f8c', '#ff9f6a'], hill: '#7f3f5e', night: 0.25 },
+  dusk: { sky: ['#2b3a72', '#f08f7a'], sun: '#ffd48a', sunAt: [-0.3, 0.1], lit: '#ffbf9a', shade: '#4f4b84', ground: ['#a98a72', '#5d6f5c'], road: '#595469', edge: ['#ffe9d0', '#d8402f'], leaf: ['#3f6f5a', '#50765a', '#33605a'], rock: '#8a7480', water: ['#33467f', '#f0967e'], hill: '#574f7c', night: 0.45 },
+  night: { sky: ['#0d1230', '#3d3560'], sun: '#f4efd6', sunAt: [0.4, 0.5], lit: '#8f97c8', shade: '#2f315e', ground: ['#3a3d5e', '#2f3552'], road: '#3f3e55', edge: ['#e8dcc0', '#e0503a'], leaf: ['#2f5a5a', '#375f52', '#28505a'], rock: '#4f4d72', water: ['#141c42', '#4a4478'], hill: '#1f2347', night: 1, moon: true },
+  autumn: { sky: ['#6fa3b8', '#f2e2c4'], sun: '#fff4d0', sunAt: [-0.4, 0.5], lit: '#fff0d6', shade: '#84789a', ground: ['#9a8a48', '#7a7a44'], road: '#6c6666', edge: ['#f4efe0', '#c9542c'], leaf: ['#d9772b', '#c24f28', '#e0a032'], rock: '#9c9488', water: ['#3b7f90', '#a6c8c0'], hill: '#a0835a', night: 0 },
+  alpine: { sky: ['#2566a8', '#d6ecf4'], sun: '#ffffff', sunAt: [0.5, 0.6], lit: '#ffffff', shade: '#7f9cc8', ground: ['#eef4f6', '#cfdfea'], road: '#7c8494', edge: ['#f4efe0', '#d8402f'], leaf: ['#2f6f62', '#3a7d68', '#2a5f66'], rock: '#8f9bb0', water: ['#3a7fae', '#bfe3ee'], hill: '#b4cbe0', night: 0 },
+  blizzard: { sky: ['#8fa6b8', '#dfe6e8'], sun: '#ffffff', sunAt: [0.2, 0.4], lit: '#f2f6f8', shade: '#8a9bb4', ground: ['#e4ebee', '#c4d2dc'], road: '#868d9a', edge: ['#f4efe0', '#e8472b'], leaf: ['#50786f', '#5c8576', '#456a70'], rock: '#9aa4b4', water: ['#6f93a8', '#d0dde2'], hill: '#bccad4', night: 0.1, near: 0.62, snowing: true },
+  aurora: { sky: ['#0b1a38', '#2f7d7a'], sun: '#eafff0', sunAt: [-0.5, 0.55], lit: '#a8d8cf', shade: '#34508a', ground: ['#8fb0c8', '#6b8cb4'], road: '#4a5470', edge: ['#f0ecd8', '#e8472b'], leaf: ['#1f4f58', '#285a58', '#1a4452'], rock: '#56688c', water: ['#12305a', '#3f8f8a'], hill: '#2a4a74', night: 0.85, moon: true, snowing: true },
+  murk: { sky: ['#5f7a6a', '#c9c98a'], sun: '#f7f3c0', sunAt: [0.6, 0.35], lit: '#f0eac0', shade: '#66708a', ground: ['#7d8a58', '#5f7550'], road: '#64645f', edge: ['#f0ead0', '#c9542c'], leaf: ['#4a7048', '#5d7d42', '#3c6050'], rock: '#80806c', water: ['#4a6a5c', '#a8b87e'], hill: '#7d8f68', night: 0.15, near: 0.75 },
+  sunrise: { sky: ['#5a86b8', '#ffc9a0'], sun: '#fff0b8', sunAt: [0.0, 0.16], lit: '#ffe2bd', shade: '#8878a8', ground: ['#e0c08a', '#8fa060'], road: '#726a78', edge: ['#fff3dc', '#d8402f'], leaf: ['#4f8f5a', '#6a9f56', '#3f7f66'], rock: '#c4a08a', water: ['#4a8fb0', '#ffcfa8'], hill: '#a88aa0', night: 0.05 },
+};
+
+// ---------------------------------------------------------------- tours
+export const TOURS = [
+  { id: 'coast', name: 'Postcard Run', about: 'Beach to big city in one afternoon. Wide roads, kind bends.', seed: 11, need: 0, legs: [
+    ['coast', 'noon', 'straight sweep hop bend sweep forkDirt straight ess'],
+    ['farm', 'gold', 'sweep crest traffic bend forkDirt sweep hop tight'],
+    ['town', 'siesta', 'bend straight tight forkAlley ess straight tight sweep'],
+    ['canyon', 'redrock', 'sweep leap ess forkJump tunnel bend sweep tight'],
+    ['coast', 'sunset', 'long esses bridgeBend tight forkDirt hop hairpin sweep'],
+    ['city', 'night', 'traffic tight straight forkAlley ess tight long bend'],
+  ] },
+  { id: 'peaks', name: 'High Country', about: 'Up through the timber, over the pass, down the other side.', seed: 27, need: 6, legs: [
+    ['farm', 'sunrise', 'crest sweep ess traffic tight forkDirt crest bend'],
+    ['forest', 'autumn', 'esses hop climb forkJump tight sweep climb ess'],
+    ['snow', 'alpine', 'climb hairpinUp straight slick hairpinUp forkDirt climb tight'],
+    ['snow', 'blizzard', 'slick tunnel hairpin pinch crest slick sweep hairpin'],
+    ['forest', 'dusk', 'drop leap hairpinDown forkJump dive esses hop tight'],
+    ['harbour', 'night', 'bridge tight ess chicane bridgeBend tight pinch hairpin'],
+  ] },
+  { id: 'diesel', name: 'Dust and Diesel', about: 'Freight country: hot rock, heavy traffic, no manners.', seed: 5, need: 14, legs: [
+    ['canyon', 'redrock', 'leap esses forkJump pinch tight tunnel hop hairpin'],
+    ['city', 'murk', 'traffic chicane tight traffic forkAlley ess tight straight'],
+    ['harbour', 'siesta', 'bridge chicane tight pinch bridgeBend ess hairpin traffic'],
+    ['farm', 'murk', 'traffic esses forkDirt hairpin crest chicane tight traffic'],
+    ['canyon', 'sunset', 'dive hairpin forkJump leap esses tunnel tight climb'],
+    ['town', 'dusk', 'tight ess forkAlley chicane hairpin tight forkAlley bend'],
+  ] },
+  { id: 'night', name: 'The Long Night', about: 'Everything, in the dark, until the sun comes up.', seed: 42, need: 24, legs: [
+    ['city', 'night', 'traffic tight esses traffic forkAlley chicane hairpin'],
+    ['harbour', 'night', 'bridgeBend hairpin chicane bridge pinch tight ess'],
+    ['forest', 'night', 'esses forkJump hairpin leap climb tight hop hairpin'],
+    ['snow', 'aurora', 'slick hairpinUp pinch climb slick forkDirt hairpin tight'],
+    ['canyon', 'dusk', 'dive esses forkJump hairpin tunnel leap tight hairpin'],
+    ['coast', 'sunrise', 'esses bridgeBend hairpin forkDirt chicane tight hop hairpin long'],
+  ] },
+];
+const DAY_PAL = { coast: ['noon', 'sunset', 'dusk', 'sunrise'], farm: ['gold', 'sunrise', 'murk', 'autumn'], town: ['siesta', 'dusk', 'sunset'], canyon: ['redrock', 'sunset', 'dusk'], forest: ['autumn', 'gold', 'dusk', 'night'], snow: ['alpine', 'blizzard', 'aurora'], harbour: ['siesta', 'night', 'dusk'], city: ['night', 'murk', 'dusk'] };
+const DAY_PHRASES = { any: ['straight', 'sweep', 'bend', 'tight', 'ess', 'esses', 'hairpin', 'hop', 'crest', 'chicane', 'pinch'], coast: ['forkDirt', 'bridgeBend', 'long'], farm: ['traffic', 'forkDirt', 'crest'], town: ['forkAlley', 'tight'], canyon: ['forkJump', 'leap', 'tunnel', 'dive'], forest: ['forkJump', 'climb', 'drop', 'leap'], snow: ['slick', 'climb', 'hairpinUp', 'forkDirt', 'tunnel'], harbour: ['bridge', 'bridgeBend', 'pinch'], city: ['traffic', 'forkAlley', 'chicane'] };
+
+// A new tour for every date: six different places in a random order.
+export function dailyTour(rng, day) {
+  const places = rng.pickDistinct(Object.keys(BIOMES), 6);
+  const legs = places.map((b) => {
+    const own = DAY_PHRASES[b], list = [];
+    for (let i = 0; i < 8; i++) { let q; do q = rng.next() < 0.42 ? rng.pick(own) : rng.pick(DAY_PHRASES.any); while (q === list[list.length - 1] || (q.startsWith('fork') && list.filter((x) => x.startsWith('fork')).length >= 1)); list.push(q); }
+    if (!list.some((x) => x.startsWith('fork')) && own.some((x) => x.startsWith('fork'))) list[4] = own.find((x) => x.startsWith('fork'));
+    return [b, rng.pick(DAY_PAL[b]), list.join(' ')];
+  });
+  return { id: 'daily', name: "Today's Road", about: 'A new road every day, the same for everyone.', day, legs };
 }
