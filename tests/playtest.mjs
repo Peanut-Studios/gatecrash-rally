@@ -6,6 +6,7 @@ import { TOURS, CARS, PARTS, CLASSES, PALETTES, BIOMES, SLOTS, FIELD, STEP, T, d
 import { makeRng } from '../game/js/rng.js';
 import { buildTrack, sample, place, project, overlaps, DS } from '../game/js/track.js';
 import { Race } from '../game/js/sim.js';
+import { meet, strike, Tumble } from '../game/js/crash.js';
 import { songOf } from '../game/js/music.js';
 
 const failures = [], check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failures.push(what); };
@@ -36,6 +37,22 @@ for (const t of TOURS) { const k = tracks[t.id]; check(overlaps(k).length === 0 
 }
 { const r = run(alone(), 4, GAS); r.player.nitro = 0; run(r, 1, { ...GAS, nitro: true }); check(!r.player.burning, 'an empty tank does nothing'); }
 
+// ---- crashes
+{
+  const box = (o) => ({ s: 0, d: 0, phi: 0, hl: 2.15, hw: 1.05, vs: 0, vd: 0, om: 0, im: 1, ii: 0.5, ...o }); let worst = 0, gain = 0, n = 0; const rng = makeRng(4), u = () => rng.next() * 2 - 1;
+  for (let i = 0; i < 3000; i++) { const a = box({ phi: u() * 3, vs: u() * 60, vd: u() * 20, om: u() * 5, im: 0.5 + rng.next() }), b = box({ s: u() * 4, d: u() * 3, phi: u() * 3, vs: u() * 60, vd: u() * 20, om: u() * 5 }); a.ii = a.im / 2; const sum = () => [a.vs / a.im + b.vs / b.im, a.vd / a.im + b.vd / b.im], e = () => (a.vs ** 2 + a.vd ** 2) / a.im + a.om ** 2 / a.ii + (b.vs ** 2 + b.vd ** 2) / b.im + b.om ** 2 / b.ii, k = meet(a, b); if (!k) continue; const p = sum(), e0 = e(); if (!strike(a, b, k)) continue; n++; const q = sum(); worst = Math.max(worst, Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1])); gain = Math.max(gain, e() / e0 - 1); }
+  check(n > 500 && worst < 1e-6 && gain < 1e-6, `${n} crashes at every angle: momentum is kept and no crash makes speed out of nothing`);
+}
+{ const t = new Tumble({ path: null, s: 0, d: 0, y: 0, h: 0.4, vx: 25, vy: 10, vz: 40, wx: 7, wy: 3, wz: 5, hx: 1.05, hy: 0.8, hz: 2.15 }); let top = 0, out = 0; for (let i = 0; i < 1800 && !t.asleep; i++) { t.step(STEP, { y: 0, h: 0.4, lo: -13, hi: 13 }); top = Math.max(top, t.y); out = Math.max(out, Math.abs(t.d)); } check(t.asleep && top < 8 && out < 15 && t.y > 0.5, `a wreck tumbles and comes to rest on the road (${t.t.toFixed(1)} s)`); }
+const pair = (o = {}, p = {}) => { const r = new Race({ tour: TOURS[0], seed: 1, track: tracks.coast, human: true }); r.cars = [r.player, r.cars.find((c) => !c.me)]; r.cars.forEach((c, i) => { c.i = i; c.human = true; c.def = CARS[0]; }); const [a, b] = r.cars; r.time = 1; Object.assign(a, { s: 200, d: 0, v: 60, nitro: 0 }, o); Object.assign(b, { s: 206, d: 0, v: 50, nitro: 0 }, p); r.pose(true); r.ranks(); return { r, a, b }; };
+{ const { r, a, b } = pair({}, { v: 30 }); run(r, 0.4, GAS); check(a.v < 50 && b.v > 38 && a.dmg > 5 && a.dent[0] > 0.1 && b.dent[4] > 0.1 && a.dent[4] === 0, `running into the back of a car bends your nose and its tail (${a.dmg.toFixed(0)} and ${b.dmg.toFixed(0)} damage)`); }
+{ const { r, b } = pair({ nitro: 90, d: 0.5 }, { v: 55 }); let turn = 0; run(r, 1.2, () => { turn = Math.max(turn, Math.abs(b.slip)); return { ...GAS, nitro: true }; }); check(b.log.spins === 1 && turn > 1.5, 'hitting a car from behind on nitro spins it'); run(r, 2.5, GAS); check(b.spinT === 0 && b.safeT > 0 && Math.abs(b.slip) < 0.3, 'a spun car straightens out again and is safe for a while'); }
+{ const heavy = pair({ s: 203, d: -2.3, th: 0.25, def: CARS.find((c) => c.id === 'garbageTruck') }, { s: 203 }), light = pair({ s: 203, d: -2.3, th: 0.25, def: CARS.find((c) => c.id === 'race') }, { s: 203 }); for (const q of [heavy, light]) { q.a.v = q.b.v = 50; run(q.r, 0.2, GAS); } check(heavy.b.d > light.b.d + 0.2, `a heavy car shoves further than a light one (${heavy.b.d.toFixed(1)} and ${light.b.d.toFixed(1)} m)`); }
+{ const r = run(alone(), 4, GAS), me = r.player; me.th = 0.6; run(r, 1.2, { ...GAS, steer: 0.3 }); const n = me.dmg; check(n > 3 && me.dent[1] > 0, `a wall bends the side that hits it (${n.toFixed(0)} damage)`);
+  me.dmg = 90; me.dent.fill(0); me.nitro = 0; me.v = 55; run(r, 3, GAS); const slow = me.v; me.dmg = 0; run(r, 3, GAS); check(slow < me.v - 2, 'a badly damaged car is slower'); me.dmg = 60; me.dent.fill(0.5); me.s = r.gates[0].s - 5; run(r, 0.5, GAS); check(me.gate === 1 && me.dmg === 0 && me.dent.every((v) => v === 0), 'a gate repairs everything'); }
+{ const { r, a, b } = pair({}, { v: 30, dmg: 97 }); run(r, 0.4, GAS); check(!b.alive && b.wrecked && b.rank === 2 && b.tum && a.log.wrecks === 1 && r.over && r.winner === a, 'too much damage is a wreck, it counts for whoever did it, and the last car running wins'); }
+{ const r = new Race({ tour: TOURS[0], seed: 2, level: 0, human: false, skill: 1, track: tracks.coast }); while (r.time < 5) r.step(); for (const c of r.cars.filter((c) => !c.me).slice(0, 10)) r.wreck(c, null); while (r.gates[0].shut < 0 && r.time < 120) r.step(); check(r.gates[0].shut > 0 && r.left >= 12 && r.left <= 14, `with ten wrecks the first gate has room for everybody left, and still shuts (${r.left} cars)`); while (!r.over && r.time < 900) r.step(); check(r.over && r.left === 1, 'and the race still ends with one car'); }
+
 // ---- gates
 {
   const r = new Race({ tour: TOURS[0], seed: 3, level: 0, human: true, track: tracks.coast }); let bad = 0; while (!r.over && r.time < 120 && r.player.alive) { r.step({ steer: 0, gas: 0 }); for (const g of r.gates) if (g.through.length > g.slots) bad++; }
@@ -45,7 +62,7 @@ for (const t of TOURS) { const k = tracks[t.id]; check(overlaps(k).length === 0 
 const race = (tour, seed, level, skill, habits = {}) => { const r = new Race({ tour, seed, level, human: false, skill, track: tracks[tour.id], habits }), lefts = []; let nan = false; while (!r.over && r.time < 900) { r.step(); for (const e of r.events) if (e.t === 'shut') lefts.push(r.left); r.events.length = 0; if (!Number.isFinite(r.player.x + r.player.v + r.player.y)) { nan = true; break; } } return { r, lefts, nan }; };
 {
   const a = race(TOURS[0], 7, 1, 1), b = race(TOURS[0], 7, 1, 1), c = race(TOURS[0], 8, 1, 1);
-  check(JSON.stringify(a.lefts) === JSON.stringify(SLOTS), `the field shrinks as promised: ${a.lefts.join(', ')}`);
+  check(a.lefts.length <= 6 && a.lefts.every((n, i) => n <= SLOTS[i] && (!i || n <= a.lefts[i - 1])) && a.lefts.at(-1) === 1, `the field shrinks as promised, wrecks shrink it more: ${a.lefts.join(', ')}`);
   check(a.r.winner && a.r.winner.alive && a.r.cars.filter((q) => q.alive).length === 1, 'one car is left at the end');
   check(new Set(a.r.cars.map((q) => q.rank)).size === FIELD, 'every car has its own place');
   check(a.r.time === b.r.time && a.r.winner.i === b.r.winner.i && a.r.time !== c.r.time, 'the same seed gives the same race, another seed another race');

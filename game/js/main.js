@@ -7,6 +7,7 @@ import { Renderer } from './render.js';
 import { Hud, HC, nth } from './hud.js';
 import { Sound } from './audio.js';
 import { songOf } from './music.js';
+import { Tumble } from './crash.js';
 import { Save } from './save.js';
 import * as In from './input.js';
 import * as UI from './ui.js';
@@ -21,7 +22,7 @@ const daily = (() => { const d = day(); let n = [...d].reduce((a, c) => (a * 31 
 const tourBy = (id) => (id === 'daily' ? daily : TOURS.find((t) => t.id === id)) || TOURS[0];
 const maps = {}, MAPC = { coast: '#4aa3c7', farm: '#d9a32c', town: '#c96f3a', canyon: '#c23b2a', forest: '#5f8f3f', snow: '#9db7cc', harbour: '#2d4f7c', city: '#7a4bb0' };
 const map = (t) => { if (!maps[t.id]) maps[t.id] = UI.mapOf(buildTrack(t), t.legs.map((l) => MAPC[l[0]])); };
-const TIPS = ['Gold signs mark short cuts. Shorter, rougher.', 'Sit right behind a car and it pulls you along.', 'Save some nitro for the last 300 metres before a gate.', 'A car that is burning nitro can spin you. Move over, or burn too.', 'Hold the slide until the sparks turn red.', 'Heavy cars win every shoving match.', 'Press Space in the air for a trick.', 'Coming through a gate 18th is as good as coming through first.'];
+const TIPS = ['Gold signs mark short cuts. Shorter, rougher.', 'Sit right behind a car and it pulls you along.', 'Save some nitro for the last 300 metres before a gate.', 'A car that is burning nitro can spin you. Move over, or burn too.', 'Hold the slide until the sparks turn red.', 'Heavy cars win every shoving match.', 'Damage lasts until the next gate. Get through and your car is whole again.', 'Every rival you wreck is one fewer in front of the gate.', 'Spinning? Steer the other way to catch it.', 'Press Space in the air for a trick.', 'Coming through a gate 18th is as good as coming through first.'];
 
 // ---------------------------------------------------------------- screens
 function show(name) { screen = name; document.body.dataset.screen = name; box = ''; dirty = true; ui.innerHTML = ''; In.clear(); $('#touch').hidden = !(name === 'race' && In.touch.on); }
@@ -35,7 +36,7 @@ function portrait() {
 }
 // Behind the title: a race of eight-year-olds' dreams, driven by nobody
 function attract() { if (TEST && !attract.on) return; const t = attract.t || (attract.t = TOURS[0]); useTour(t); race = new Race({ tour: t, seed: 1 + Math.floor(Math.random() * 1e6), level: 1, human: false, skill: 0.9, track }); for (let i = 0; i < 1500; i++) { race.step(); race.events.length = 0; } acc = 0; ended = 0; cam.fresh = true; hud.reset(); }
-function useTour(t) { if (track && tour === t) return; tour = t; track = buildTrack(t); R.load(track); }
+function useTour(t) { R.bits = []; if (track && tour === t) return; tour = t; track = buildTrack(t); R.load(track); }
 
 const tick = () => new Promise((r) => { requestAnimationFrame(() => setTimeout(r, 0)); });
 async function start(seed = 0) {
@@ -108,7 +109,7 @@ function events() {
       case 'tricked': S('kick', 0.7, 1.1); if (e.me) hud.say('TRICK', { slot: 1, style: 'mid', c: HC.GOLD, life: 0.8 }); break;
       case 'stumble': S('plate1', 0.5); break; case 'land': S('boom', 0.4, 1.3); if (e.me) shake = Math.max(shake, 0.25); dust(c, 8); break; case 'jump': S('near', 0.5, 0.8); break;
       case 'smash': S('metal0', 0.9, 0.95); S('glass0', 0.5); if (e.me) { shake = Math.max(shake, 0.5); hud.say('RAMMED ' + (e.traffic ? 'TRAFFIC' : race.cars[e.b].name.toUpperCase()), { slot: 1, style: 'mid', c: HC.GOLD, life: 1 }); } spark(c, 16); break;
-      case 'spin': S('skidhit', 0.5); if (e.me) { shake = Math.max(shake, 0.7); hud.say(e.by >= 0 ? race.cars[e.by].name.toUpperCase() + ' RAMMED YOU' : 'SPIN', { slot: 1, style: 'mid', c: HC.RED, life: 1.1 }); sound.play('metal1', 0.9); } break;
+      case 'spin': S('skidhit', 0.5); if (e.me) { shake = Math.max(shake, 0.5); hud.say(e.by >= 0 ? race.cars[e.by].name.toUpperCase() + ' HIT YOU' : 'SPIN', { slot: 1, style: 'mid', c: HC.RED, life: 1.1 }); } break;
       case 'bump': S('metal2', clamp(e.rel / 14, 0.15, 0.7), 0.9 + Math.random() * 0.25); if (e.me) shake = Math.max(shake, clamp(e.rel / 40, 0.05, 0.3)); spark(c, 3); break;
       case 'wall': S('plate0', clamp(e.hit / 24, 0.25, 0.9)); if (e.me) shake = Math.max(shake, clamp(e.hit / 30, 0.15, 0.6)); spark(c, 7, e.side); break;
       case 'scrape': spark(c, 2, e.side); S('tick0', 0.25, 0.8 + Math.random() * 0.4); break;
@@ -121,21 +122,52 @@ function events() {
         if (e.me) { sound.play('through', 0.7); if (e.gate < 5) hud.say('THROUGH', { sub: left <= 0 ? 'The very last place' : `${nth(e.n)} of ${e.slots}`, c: HC.GOLD, life: 1.7 }); if (left <= 1 && e.gate < 5) { slow = 0.35; slowT = 0.7; } } void g; break; }
       case 'shut': { const names = e.out.map((i) => race.cars[i]).filter((q) => !q.me).map((q) => q.name); const near2 = Math.abs(race.gates[e.gate].s - me.prog) < 220; sound.play('boom', near2 ? 1 : 0.4); sound.play('plate0', near2 ? 1 : 0.35, 0.7); sound.play('bell0', near2 ? 0.8 : 0.4, 0.8); if (near2) shake = Math.max(shake, 0.45);
         if (names.length) { hud.feed.push({ text: 'Out: ' + names.slice(0, 3).join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : ''), t: 0, life: 5 }); }
-        if (!me.alive && e.out.includes(me.i)) { sound.play('out', 0.8); hud.say('SHUT OUT', { sub: `${Math.round(me.short)} m short`, c: HC.RED, life: 3 }); slow = 0.3; slowT = 0.9; ended = 2.9; sound.voice('game_over', 0.6); setTimeout(() => sound.stopSong(1), 100); } else if (race.over && race.winner === me) { hud.say('YOU WIN', { sub: 'Nobody else fits through', c: HC.GOLD, life: 3.5 }); slow = 0.3; slowT = 1.1; ended = 3.6; sound.voice('you_win', 0.8); confetti(); } else if (e.gate === 4 && me.alive) { hud.feed.push({ text: 'Three cars left. One place.', t: 0, life: 5, c: HC.GOLD }); sound.voice('final_round', 0.7); } setSong(e.gate + 1); break; }
-      case 'wreck': S('metal1', 1, 0.8); S('boom', 0.9); for (let i = 0; i < 26; i++) R.puff(e.x, e.y + 1, e.z, (Math.random() - 0.5) * 22, 3 + Math.random() * 12, (Math.random() - 0.5) * 22, 0.3 + Math.random() * 0.5, 0.9, i & 1 ? [255, 170, 60] : [70, 64, 74], { fall: 20, glow: i & 1 }); break;
+        if (!me.alive && e.out.includes(me.i)) { sound.play('out', 0.8); hud.say('SHUT OUT', { sub: `${Math.round(me.short)} m short`, c: HC.RED, life: 3 }); slow = 0.3; slowT = 0.9; ended = 2.9; sound.voice('game_over', 0.6); setTimeout(() => sound.stopSong(1), 100); } else if (race.over && race.winner === me) { won('Nobody else fits through'); } else if (e.gate === 4 && me.alive) { hud.feed.push({ text: race.left === 2 ? 'Two cars left. One place.' : 'Three cars left. One place.', t: 0, life: 5, c: HC.GOLD }); sound.voice('final_round', 0.7); } setSong(e.gate + 1); break; }
+      case 'hurt': { if (e.n > 5) S('metal1', clamp(e.n / 26, 0.2, 1), 1.15 - Math.min(0.35, e.n / 80)); if (e.n > 14) { S('glass0', 0.6); S('boom', 0.35, 1.2); } if (e.me) { shake = Math.max(shake, clamp(e.n / 34, 0.1, 0.8)); hud.hurt = Math.min(1, e.n / 20 + 0.35); if (e.dmg >= 75 && e.dmg - e.n < 75 && me.alive) { hud.say('NEARLY WRECKED', { slot: 1, style: 'mid', c: HC.RED, life: 1.3 }); sound.play('out', 0.35, 1.5); } }
+        spark(c, Math.min(14, 2 + e.n * 0.5 | 0)); shed(c, e.z, e.n); break; }
+      case 'repair': c.lost = c.shed = 0; if (e.me) { sound.play('part', 0.5, 0.8); if (e.n > 12) hud.feed.push({ text: 'Car repaired', t: 0, life: 3, c: HC.GOLD }); } break;
+      case 'slam': S('plate0', clamp(e.hit / 18, 0.2, 0.9), 0.75 + Math.random() * 0.2); dust(c, 4); spark(c, 5); if (e.me) shake = Math.max(shake, 0.4); break;
+      case 'shutter': S('metal1', 0.9, 0.8); S('plate0', 1, 0.8); spark(c, 14); break;
+      case 'wreck': shed(c, 0, 99); if (D < 200 && !e.me) hud.feed.push({ text: e.by === me.i ? `You wrecked ${c.name}` : e.by >= 0 ? `${race.cars[e.by].name} wrecked ${c.name}` : `${c.name} is wrecked`, t: 0, life: 4, c: e.by === me.i ? HC.GOLD : undefined });
+        if (e.by === me.i) hud.say('WRECKED ' + c.name.toUpperCase(), { slot: 1, style: 'mid', c: HC.GOLD, life: 1.4 });
+        if (e.me) { sound.play('out', 0.8); hud.say('WRECKED', { sub: e.by >= 0 ? `${race.cars[e.by].name} finished you off` : 'Too much damage', c: HC.RED, life: 3 }); slow = 0.3; slowT = 0.9; shake = 1; ended = 3.4; sound.voice('game_over', 0.6); setTimeout(() => sound.stopSong(1), 100); } else if (race.over && race.winner === me && !ended) won('Every other car is scrap');
+        S('metal1', 1, 0.8); S('boom', 0.9); for (let i = 0; i < 26; i++) R.puff(e.x, e.y + 1, e.z, (Math.random() - 0.5) * 22, 3 + Math.random() * 12, (Math.random() - 0.5) * 22, 0.3 + Math.random() * 0.5, 0.9, i & 1 ? [255, 170, 60] : [70, 64, 74], { fall: 20, glow: i & 1 }); break;
     }
   }
   race.events.length = 0;
 }
+function won(sub) { hud.say('YOU WIN', { sub, c: HC.GOLD, life: 3.5 }); slow = 0.3; slowT = 1.1; ended = 3.6; sound.voice('you_win', 0.8); confetti(); }
 function setSong(gi = 0) { const l = track.legs[Math.min(gi, 5)], s = songOf(l.biome, PALETTES[l.pal].night); if (s !== song && screen === 'race' && race.player.alive) { song = s; sound.song(s); } }
 function spark(c, n, side = 0) { if (!c || Math.abs(c.x - cam.x) > 90) return; for (let i = 0; i < n; i++) { const a = Math.random() * 6.28; R.puff(c.x - Math.cos(c.h) * side, c.y + 0.5, c.z + Math.sin(c.h) * side, Math.sin(c.h) * c.v * 0.6 + Math.cos(a) * 7, 2 + Math.random() * 6, Math.cos(c.h) * c.v * 0.6 + Math.sin(a) * 7, 0.09, 0.25 + Math.random() * 0.25, [255, 214, 120], { fall: 26, glow: 1 }); } }
 function dust(c, n) { if (!c) return; const P = PALETTES[track.legs[c.path.leg[0]].pal]; void P; for (let i = 0; i < n; i++) R.puff(c.x + (Math.random() - 0.5) * 2.4, c.y + 0.3, c.z + (Math.random() - 0.5) * 2.4, (Math.random() - 0.5) * 6, 1 + Math.random() * 2, (Math.random() - 0.5) * 6, 0.35, 0.5, [226, 214, 196], { grow: 1.6 }); }
 function confetti() { const me = race.player; for (let i = 0; i < 140; i++) R.puff(me.x + (Math.random() - 0.5) * 26, me.y + 6 + Math.random() * 12, me.z + (Math.random() - 0.5) * 26 + 8, (Math.random() - 0.5) * 6, 1 - Math.random() * 3, (Math.random() - 0.5) * 6, 0.16, 2.5 + Math.random() * 1.5, [[232, 71, 43], [243, 182, 44], [47, 143, 131], [255, 241, 214]][i & 3], { fall: 1.5, glow: 1 }); }
+// Pieces that come off a car: a bumper, a door, the bonnet, wheels. Only for the eye.
+const SHAPES = { bumper: [1, 0.14, 0.14], door: [0.05, 0.38, 0.55], bonnet: [0.7, 0.05, 0.5], plate: [0.3, 0.04, 0.22], wheel: [0.17, 0.36, 0.36] };
+function loose(c, kind, side, up) {
+  if (Math.abs(c.x - cam.x) > 110 || Math.abs(c.z - cam.z) > 110) return; const [hx, hy, hz] = SHAPES[kind], a = side * 0.7854, u = Math.cos(a), w = Math.sin(a), h = c.h, H = c.o.h, v = c.tum ? 0 : c.v, S = Math.sin(h), C = Math.cos(h), ru = Math.random, vx = (c.tum ? c.tum.vx : Math.sin(H - c.th) * v) * 0.7 + (S * u - C * w) * (3 + ru() * 5), vz = (c.tum ? c.tum.vz : Math.cos(H - c.th) * v) * 0.7 + (C * u + S * w) * (3 + ru() * 5);
+  const t = new Tumble({ path: c.path, s: clamp(c.s + u * 1.8, 0, c.path.len - 1), d: c.d + w * 0.9, y: c.y + up, h, vx, vz, vy: 4 + ru() * 6, wx: (ru() - 0.5) * 22, wy: (ru() - 0.5) * 16, wz: (ru() - 0.5) * 22, hx, hy, hz, m: 1 });
+  R.bits.push({ tum: t, wheel: kind === 'wheel', col: kind === 'wheel' ? [46, 44, 50] : kind === 'bumper' || kind === 'plate' ? [150, 146, 152] : R.color(c.paint).map((q) => q * 235), t: 0, gate: c.gate }); if (R.bits.length > 48) R.bits.shift();
+}
+const WHEEL_AT = [5, 3, 7, 1];
+function shed(c, z, n) {
+  if (!c) return; const off = (bit, kind, side, up) => { if (!(c.shed & bit)) { c.shed |= bit; loose(c, kind, side, up); } }, d = c.dent; if (n > 8) loose(c, 'plate', z, 0.5);
+  if (d[0] > 0.35 || n === 99) off(1, 'bumper', 0, 0.3); if (d[4] > 0.4 || n === 99) off(2, 'bumper', 4, 0.3); if (d[2] > 0.4 || n === 99) off(4, 'door', 2, 0.6); if (d[6] > 0.4 || n === 99) off(8, 'door', 6, 0.6); if (d[0] > 0.8 || n === 99) off(16, 'bonnet', 0, 0.9);
+  if (n === 99) for (let k = 0; k < 4; k++) if (!(c.lost >> k & 1) && (k === (c.i & 3) || Math.random() < 0.4)) { c.lost |= 1 << k; loose(c, 'wheel', WHEEL_AT[k], 0.3); }
+}
+function bits(dt) { for (const b of R.bits) { b.t += dt; for (let k = dt; k > 0; k -= 1 / 60) race.tumble(b.tum, b.gate, Math.min(k, 1 / 60)); } if (R.bits.length && R.bits[0].t > 9) R.bits.shift(); }
+// Smoke from a car that has had enough, fire from one that is nearly gone
+function smoke(c) {
+  const hot = c.wrecked ? 1 : clamp((c.dmg - 45) / 55, 0, 1); if (hot <= 0 || Math.random() > 0.25 + hot * 0.7) return; const S = Math.sin(c.h), C = Math.cos(c.h), f = c.tum ? 0.4 : 1.35, vx = c.tum ? c.tum.vx : Math.sin(c.o.h - c.th) * c.v, vz = c.tum ? c.tum.vz : Math.cos(c.o.h - c.th) * c.v, x = c.rx + S * f, y = c.ry + 1.15, z = c.rz + C * f, g = 150 - hot * 105, j = () => (Math.random() - 0.5) * 1.6;
+  const own = c === race.player && !c.tum; // your own smoke goes up and away, it never hides the road
+  if (own) R.puff(x + j() * 0.3, y, z + j() * 0.3, vx * 0.86 + j() * 0.5, 4.2 + Math.random() * 1.5, vz * 0.86 + j() * 0.5, 0.13 + hot * 0.07, 0.36, [g, g * 0.96, g * 1.05], { grow: 0.55 });
+  else R.puff(x + j() * 0.3, y, z + j() * 0.3, vx * 0.45 + j(), 2.4 + Math.random() * 1.5, vz * 0.45 + j(), 0.2 + hot * 0.12, 0.55 + hot * 0.45, [g, g * 0.96, g * 1.05], { grow: 1.1 + hot });
+  if (hot > 0.55) R.puff(x + j() * 0.3, y - 0.15, z + j() * 0.3, vx * 0.8 + j(), 2 + Math.random() * 2, vz * 0.8 + j(), (own ? 0.1 : 0.2) + Math.random() * 0.12, 0.2, Math.random() < 0.5 ? [255, 214, 110] : [240, 110, 40], { glow: 1 });
+}
 let fxT = 0;
 function trails(dt) {
-  fxT += dt; if (fxT < 1 / 40) return; fxT = 0; const snow = (l) => track.legs[l].B.slippery;
+  bits(dt * (screen === 'race' ? slow : 1)); fxT += dt; if (fxT < 1 / 40) return; fxT = 0; const snow = (l) => track.legs[l].B.slippery;
   for (const c of race.cars) {
-    if (c.hidden || Math.abs(c.rx - cam.x) > 70 || Math.abs(c.rz - cam.z) > 70 || c.v < 6) continue; const sy = Math.sin(c.h), cy = Math.cos(c.h), vx = Math.sin(c.o.h - c.th) * c.v, vz = Math.cos(c.o.h - c.th) * c.v, wheel = (side) => [c.rx - sy * 1.5 - cy * side * 0.95, c.ry + 0.2, c.rz - cy * 1.5 + sy * side * 0.95], leg = c.path.leg[clamp(Math.round(c.s / DS), 0, c.path.n - 1)], g = R.pals[leg].land;
+    if (c.hidden || Math.abs(c.rx - cam.x) > 70 || Math.abs(c.rz - cam.z) > 70) continue; if (c.dmg > 45) smoke(c); if (c.v < 6) continue; const sy = Math.sin(c.h), cy = Math.cos(c.h), vx = Math.sin(c.o.h - c.th) * c.v, vz = Math.cos(c.o.h - c.th) * c.v, wheel = (side) => [c.rx - sy * 1.5 - cy * side * 0.95, c.ry + 0.2, c.rz - cy * 1.5 + sy * side * 0.95], leg = c.path.leg[clamp(Math.round(c.s / DS), 0, c.path.n - 1)], g = R.pals[leg].land;
     if (c.burning || c.kickT > 0) for (const side of [-0.45, 0.45]) { const p = [c.rx - sy * 2.2 - cy * side, c.ry + 0.55, c.rz - cy * 2.2 + sy * side]; R.puff(p[0], p[1], p[2], vx * 0.72, 0.4, vz * 0.72, c.burning ? 0.2 : 0.14, 0.13, c.burning ? (Math.random() < 0.5 ? [255, 236, 170] : [70, 200, 225]) : [255, 170, 70], { glow: 1 }); }
     if (!c.air && (c.drift || c.spinT > 0)) { const n = race.tier(c), q = wheel(c.drift || 1); R.puff(q[0], q[1], q[2], vx * 0.3 + (Math.random() - 0.5) * 3, 1 + Math.random(), vz * 0.3 + (Math.random() - 0.5) * 3, 0.22, 0.4, snow(leg) ? [240, 246, 250] : [214, 206, 200], { grow: 1.25 }); if (n) for (const e of [-1, 1]) { const w = wheel(e); R.puff(w[0], w[1], w[2], vx * 0.55 + (Math.random() - 0.5) * 9, 2 + Math.random() * 4, vz * 0.55 + (Math.random() - 0.5) * 9, 0.1 + n * 0.015, 0.24, TIERC[n], { fall: 20, glow: 1 }); } }
     if (!c.air && (c.rough || c.path.kind === 'dirt' || (snow(leg) && Math.random() < 0.4))) { const q = wheel(Math.random() < 0.5 ? 1 : -1); R.puff(q[0], q[1], q[2], vx * 0.35 + (Math.random() - 0.5) * 4, 2 + Math.random() * 3, vz * 0.35 + (Math.random() - 0.5) * 4, 0.18, 0.4, g.map((v) => v * 235), { grow: 0.7, fall: 6 }); }
@@ -146,7 +178,7 @@ function trails(dt) {
 function camera(dt, a) {
   const me = race.player, C = R.cam, lead = screen !== 'race'; let c = me;
   if (lead) { cam.t = (cam.t || 0) + dt; if (!cam.who || !cam.who.alive || cam.t > 11) { cam.t = 0; cam.who = race.order[Math.floor(Math.random() * Math.min(9, race.order.length))]; cam.shot = ((cam.shot || 0) + 1) % 3; cam.fresh = true; } c = cam.who; }
-  const x = mix(c.px, c.x, a), y = mix(c.py, c.y, a), z = mix(c.pz, c.z, a), go = c.o.h - c.th, k = cam.fresh ? 1 : Math.min(1, dt * (c.air ? 3 : 7.5));
+  const x = mix(c.px, c.x, a), y = mix(c.py, c.y, a), z = mix(c.pz, c.z, a), go = c.tum ? cam.yaw + dt * 0.5 : c.o.h - c.th, k = cam.fresh ? 1 : Math.min(1, dt * (c.air ? 3 : 7.5));
   let d = go - cam.yaw; d -= Math.round(d / 6.28318) * 6.28318; cam.yaw += d * k; if (Math.abs(cam.yaw) > 60) cam.yaw -= Math.sign(cam.yaw) * 50.26548;
   const wantY = y, dy = wantY - cam.y; cam.y += dy * (cam.fresh ? 1 : Math.min(1, dt * (Math.abs(dy) > 2 ? 14 : 9)));
   const slope = -sample(c.path, clamp(c.s + 14, 0, c.path.len), 'g'), kf = c.burning ? 0.24 : c.kickT > 0 ? 0.15 : 0; cam.fov += (1.12 + kf + clamp(c.v / 70, 0, 1) * 0.1 - cam.fov) * (cam.fresh ? 1 : Math.min(1, dt * 6)); cam.slope = mix(cam.slope || 0, slope, cam.fresh ? 1 : Math.min(1, dt * 5));

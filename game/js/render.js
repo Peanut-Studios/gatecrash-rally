@@ -41,12 +41,21 @@ void main() { float s = sin(iA.w), c = cos(iA.w); vec3 p = aP.xyz * uQ * iB.w; p
   vF = floor(aC.a * 255. + .5); vCol = vF == 1. ? iB.rgb * aC.r : aC.rgb; if (vF == 1.) vF = 0.; if (vF == 4. && uNight > .3) vCol = vec3(1., .82, .45); vPos = p; vL = lightOf(n); vDist = distance(p, uCam); gl_Position = uVP * vec4(p, 1.); }`;
 const CAR_V = `${HEAD}${LIGHT}
 layout(location=0) in vec4 aP; layout(location=1) in vec3 aN; layout(location=2) in vec4 aC;
-uniform mat4 uVP, uM; uniform float uQ, uSteer, uSpin, uBrake, uWhite; uniform vec3 uHub[4], uPaint;
-out vec3 vPos, vO; flat out vec3 vCol; flat out vec3 vL; flat out float vF; out float vDist;
+uniform mat4 uVP, uM; uniform float uQ, uSteer, uSpin, uBrake, uWhite, uDent[8], uBent; uniform vec3 uHub[4], uPaint, uSize; uniform int uLost;
+out vec3 vPos, vO;
+float h3(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); }
+// Bodywork gives way where it was hit: eight sides, each with its own depth. The same corner always moves the same way, so nothing tears.
+void crumple(inout vec3 p, inout vec3 n, inout float worn) {
+  vec2 q = p.xz / uSize.xz; float h = h3(floor(p * 40. + .5)), up = clamp(p.y / uSize.y, 0., 1.), all = 0.; vec2 go = vec2(0.);
+  for (int k = 0; k < 8; k++) { float d = uDent[k]; if (d < .02) continue; float a = float(k) * .785398; vec2 z = vec2(-sin(a), cos(a)); float w = smoothstep(.3, 1.05, dot(q, z)) * d; go -= z * w; all += w; }
+  if (all < .01) return; all = min(all, 1.3); p.xz += go * vec2(.3, .9) * (.45 + .75 * h); p.y += (h - .62) * all * (.12 + .5 * up); p.x += (h3(p.zyx) - .5) * .16 * all;
+  n = normalize(n + (vec3(h3(p), h3(p.yzx), h3(p.zxy)) - .5) * 1.5 * min(all, 1.)); worn = all * (.35 + .65 * h);
+} flat out vec3 vCol; flat out vec3 vL; flat out float vF; out float vDist;
 void main() {
-  vec3 p = aP.xyz * uQ, n = aN; int w = int(aP.w + .5);
-  if (w > 0) { vec3 h = uHub[w - 1]; p -= h; float s = sin(uSpin), c = cos(uSpin); p.yz = vec2(p.y * c - p.z * s, p.y * s + p.z * c); n.yz = vec2(n.y * c - n.z * s, n.y * s + n.z * c); if (w > 2) { s = sin(uSteer); c = cos(uSteer); p.xz = vec2(p.x * c + p.z * s, p.z * c - p.x * s); n.xz = vec2(n.x * c + n.z * s, n.z * c - n.x * s); } p += h; }
-  vO = vec3(p.x, p.y, w > 0 ? 9. : p.z); vF = floor(aC.a * 255. + .5); vCol = vF == 1. ? uPaint * aC.r : aC.rgb; if (vF == 3.) vCol = mix(vCol * .75, vec3(1., .25, .12), uBrake); vCol = mix(vCol, vec3(1.), uWhite);
+  vec3 p = aP.xyz * uQ, n = aN; int w = int(aP.w + .5); float worn = 0.;
+  if (w == 0 && uBent > 0.) crumple(p, n, worn);
+  if (w > 0) { vec3 h = uHub[w - 1]; p -= h; if ((uLost >> (w - 1) & 1) == 1) p *= 0.; float s = sin(uSpin), c = cos(uSpin); p.yz = vec2(p.y * c - p.z * s, p.y * s + p.z * c); n.yz = vec2(n.y * c - n.z * s, n.y * s + n.z * c); if (w > 2) { s = sin(uSteer); c = cos(uSteer); p.xz = vec2(p.x * c + p.z * s, p.z * c - p.x * s); n.xz = vec2(n.x * c + n.z * s, n.z * c - n.x * s); } if (uBent > 0.) { float d = uDent[w == 1 ? 5 : w == 2 ? 3 : w == 3 ? 7 : 1] * .32 * sign(h.x); s = sin(d); c = cos(d); p.xy = vec2(p.x * c - p.y * s, p.x * s + p.y * c); } p += h; }
+  vO = vec3(p.x, p.y, w > 0 ? 9. : p.z); vF = floor(aC.a * 255. + .5); vCol = vF == 1. ? uPaint * aC.r : aC.rgb; if (vF == 3.) vCol = mix(vCol * .75, vec3(1., .25, .12), uBrake); vCol = mix(vCol, vec3(1.), uWhite); if (worn > .3) { vCol = mix(vCol, vec3(.3, .28, .31), min(.75, worn * .8)); if (vF == 1. || vF == 2.) vF = 0.; }
   vec4 q = uM * vec4(p, 1.); vPos = q.xyz; vL = lightOf(normalize(mat3(uM) * n)); vDist = distance(q.xyz, uCam); gl_Position = uVP * q; }`;
 const CAR_F = `${HEAD}${FRAG}
 in vec3 vO; uniform vec3 uStripe; uniform float uBrake, uNear;
@@ -94,13 +103,14 @@ class Batch {
 
 const ADS = [['MOTH OIL', 'NO MORE SQUEAKS', '#2f8f83', '#fff1d6'], ["NANA'S BRAKES", 'STOP. DEAR.', '#e8472b', '#fff1d6'], ['KLAXON COLA', 'HONK IF THIRSTY', '#2d4f7c', '#f3b62c'], ['HOTEL FINALE', 'ROOMS FOR LOSERS', '#7a4bb0', '#fff1d6'], ['GRITTO TYRES', 'ROUND SINCE 1911', '#f3b62c', '#2a2730'], ['DUSTY DINER', 'NEXT LEFT, MISSED IT', '#c96f3a', '#fff1d6'], ['ROOK & SONS', 'TOWING, SORRY', '#37353f', '#f3b62c'], ['RADIO 88', 'ALL ENGINES, ALL DAY', '#6d8f3a', '#fff1d6']];
 
+const WRECKED = new Float32Array([0.5, 0.35, 0.2, 0.5, 0.8, 0.5, 0.2, 0.35]);
 export class Renderer {
   constructor(canvas, models, bin) {
     this.canvas = canvas; this.models = models;
     const gl = this.gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     if (!gl) throw new Error('This browser has no WebGL 2');
     this.lost = false; canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
-    this.p = { world: this.program(WORLD_V, WORLD_F), inst: this.program(INST_V, WORLD_F), car: this.program(CAR_V, CAR_F), sign: this.program(SIGN_V, SIGN_F), sky: this.program(SKY_V, SKY_F), blit: this.program(SKY_V, BLIT_F) };
+    this.bits = []; this.p = { world: this.program(WORLD_V, WORLD_F), inst: this.program(INST_V, WORLD_F), car: this.program(CAR_V, CAR_F), sign: this.program(SIGN_V, SIGN_F), sky: this.program(SKY_V, SKY_F), blit: this.program(SKY_V, BLIT_F) };
     this.empty = gl.createVertexArray();
     // Models
     this.mbuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.mbuf); gl.bufferData(gl.ARRAY_BUFFER, bin, gl.STATIC_DRAW);
@@ -113,7 +123,7 @@ export class Renderer {
     this.makeSigns();
     this.VP = mat(); this.proj = mat(); this.view = mat(); this.inv = mat(); this.M = mat();
     this.cam = { x: 0, y: 5, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1.15 };
-    this.parts = []; for (let i = 0; i < 420; i++) this.parts.push({ life: 0 }); this.pi = 0;
+    this.parts = []; for (let i = 0; i < 700; i++) this.parts.push({ life: 0 }); this.pi = 0;
     this.fx = [0, 0, 0, 0]; this.time = 0; this.sharp = false; this.stats = { tris: 0 };
   }
   program(vs, fs) {
@@ -199,9 +209,12 @@ export class Renderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, this.canvas.height - this.h * this.k, this.w * this.k, this.h * this.k); gl.disable(gl.DEPTH_TEST); q = this.p.blit; gl.useProgram(q.p); gl.bindVertexArray(this.empty); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.uniform1i(q.u.uTex, 0); gl.uniform4fv(q.u.uFx, this.fx); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.bindVertexArray(null);
   }
 
+  // o.R: a whole turning matrix, for cars that tumble
   carModel(id, x, y, z, yaw, pitch, roll, scale, o) {
     const gl = this.gl, q = this.p.car, m = this.models[id], M = this.M, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(-pitch), sp = Math.sin(-pitch), cr = Math.cos(roll), sr = Math.sin(roll);
     M[0] = (cy * cr + sy * sp * sr) * scale; M[1] = cp * sr * scale; M[2] = (-sy * cr + cy * sp * sr) * scale; M[3] = 0; M[4] = (-cy * sr + sy * sp * cr) * scale; M[5] = cp * cr * scale; M[6] = (sy * sr + cy * sp * cr) * scale; M[7] = 0; M[8] = sy * cp * scale; M[9] = -sp * scale; M[10] = cy * cp * scale; M[11] = 0; M[12] = x; M[13] = y; M[14] = z; M[15] = 1;
+    if (o.R) { const R = o.R; for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) M[i * 4 + k] = R[i * 3 + k] * scale; M[12] = x - R[3] * o.hy; M[13] = y - R[4] * o.hy; M[14] = z - R[5] * o.hy; }
+    gl.uniform1f(q.u.uBent, o.dent ? 1 : 0); gl.uniform1i(q.u.uLost, o.lost || 0); if (o.dent) { gl.uniform1fv(q.u.uDent, o.dent); gl.uniform3f(q.u.uSize, m.size[0] / 2, m.size[1], m.size[2] / 2); }
     gl.bindVertexArray(this.carVao[id]); gl.uniformMatrix4fv(q.u.uM, false, M); gl.uniform1f(q.u.uQ, m.q); gl.uniform1f(q.u.uSteer, o.steer || 0); gl.uniform1f(q.u.uSpin, o.spin || 0); gl.uniform1f(q.u.uBrake, o.brake ? 1 : 0); gl.uniform1f(q.u.uWhite, o.white || 0); if (!m.hubF) m.hubF = new Float32Array(m.hubs.flat()); gl.uniform3fv(q.u.uHub, m.hubF); gl.uniform3fv(q.u.uPaint, o.paint); gl.uniform3fv(q.u.uStripe, o.stripe || o.paint); gl.drawElements(gl.TRIANGLES, m.in, gl.UNSIGNED_SHORT, m.i); this.stats.tris += m.in / 3;
   }
   // A still of one car for the garage, on nothing
@@ -224,13 +237,22 @@ export class Renderer {
     for (const c of list) {
       const x = mix(c.px, c.x, a), y = mix(c.py, c.y, a), z = mix(c.pz, c.z, a); c.rx = x; c.ry = y; c.rz = z; if (c.hidden || c.i === hide) continue;
       const D = (x - cam.x) ** 2 + (z - cam.z) ** 2; if (D > 520 * 520) continue; let dh = c.h - c.ph; while (dh > Math.PI) dh -= 6.2832; while (dh < -Math.PI) dh += 6.2832; const yaw = c.ph + dh * a;
+      const look = { steer: -c.steer * 0.42 + c.drift * 0.35, spin: c.wheel, brake: c.in.brake || !c.alive, paint: this.color(c.paint), stripe: this.color(c.stripe), dent: c.dmg > 0 || c.wrecked ? c.dent : null, lost: c.lost };
       const ground = sample(c.path, c.s, 'y'), roll = clamp(-c.steer * c.v * 0.0012 - c.drift * 0.05, -0.12, 0.12) + (c.trick ? Math.min(1, c.trick / 0.36) * 6.2832 * (c.i & 1 ? 1 : -1) : 0), squat = c.air ? 0 : Math.sin(this.time * 40 + c.i) * 0.012 * Math.min(1, c.v / 40);
       if (y - ground < 12 && (c === lead || D > 42)) this.shadow(x, Math.min(y, ground + (c.path.gap ? 0 : 0)), z, yaw, 1.15, 2.25, clamp(0.68 - (y - ground) * 0.09, 0.15, 0.68));
       gl.uniform1f(this.p.car.u.uNear, c === lead ? 0 : lead === me && me.human ? 8 : 3.6); if (c === lead) gl.uniform3f(this.p.car.u.uLampPos, 0, -9999, 0); else if (lit !== 1) { lit = 1; this.lampAt(this.p.car.u, me); }
-      if (c === lead) lit = 0; this.carModel(c.def.id, x, y + squat + (c.trick ? 1 : 0) * 0.5, z, yaw, c.pitch + (c.burning ? 0.035 : 0) - (c.in.brake ? 0.03 : 0), roll, 1.08, { steer: -c.steer * 0.42 + c.drift * 0.35, spin: c.wheel, brake: c.in.brake || !c.alive, paint: this.color(c.paint), stripe: this.color(c.stripe) });
+      if (c === lead) lit = 0; if (c.tum) { look.R = this.turning(c.tum, a); look.hy = c.tum.hy; look.brake = 0; this.carModel(c.def.id, x, y + c.tum.hy, z, 0, 0, 0, 1.08, look); } else this.carModel(c.def.id, x, y + squat + (c.trick ? 1 : 0) * 0.5, z, yaw, c.pitch + (c.burning ? 0.035 : 0) - (c.in.brake ? 0.03 : 0), roll, 1.08, look);
     }
     if (!lit) this.lampAt(this.p.car.u, me); gl.uniform1f(this.p.car.u.uNear, 6);
-    for (const t of race.traffic) if (t.on) { let x = mix(t.px, t.x, a), y = mix(t.py, t.y, a), z = mix(t.pz, t.z, a); if ((x - cam.x) ** 2 + (z - cam.z) ** 2 > 520 * 520) continue; let yaw = t.h, roll = 0, pitch = 0; if (t.hit) { const q = race.time - t.hit; x += Math.sin(t.h) * t.hv * 0.8 * q - Math.cos(t.h) * t.side * 11 * q; z += Math.cos(t.h) * t.hv * 0.8 * q + Math.sin(t.h) * t.side * 11 * q; y += Math.max(0, 14 * q - 17 * q * q) + 0.2; yaw += q * 5; roll = q * 7; pitch = q * 4; } else this.shadow(x, y, z, yaw, 1.2, 2.5); this.carModel(t.model, x, y, z, yaw, pitch, roll, 1.12, { spin: race.time * 40, paint: this.color(['#8c8792', '#c9b89a', '#5d6f7c', '#a08a72', '#7d8a72'][t.kind % 5]) }); }
+    for (const t of race.traffic) if (t.on) { let x = mix(t.px, t.x, a), y = mix(t.py, t.y, a), z = mix(t.pz, t.z, a); if ((x - cam.x) ** 2 + (z - cam.z) ** 2 > 520 * 520) continue; const look = { spin: race.time * 40, paint: this.color(['#8c8792', '#c9b89a', '#5d6f7c', '#a08a72', '#7d8a72'][t.kind % 5]) }; if (t.tum) { look.R = this.turning(t.tum, a); look.hy = t.tum.hy; look.dent = WRECKED; look.spin = 0; this.carModel(t.model, x, y + t.tum.hy, z, 0, 0, 0, 1.12, look); if (t.tum.asleep) this.shadow(x, sample(t.tum.path, t.tum.s, 'y'), z, 0, 1.6, 1.8); } else { this.shadow(x, y, z, t.h, 1.2, 2.5); this.carModel(t.model, x, y, z, t.h, 0, 0, 1.12, look); } }
+  }
+  // Between two steps of a tumble
+  turning(t, a) { const R = this.tr || (this.tr = new Float64Array(9)); for (let i = 0; i < 9; i++) R[i] = mix(t.P[i], t.R[i], a); return R; }
+  // A loose piece of bodywork, or a wheel
+  bit(b, race) {
+    const t = b.tum, d = this.dyn, R = t.R, o = place(t.path, clamp(t.s, 0, t.path.len - 1), t.d, this.bo || (this.bo = {})), P = (x, y, z) => [o.x + R[0] * x + R[3] * y + R[6] * z, t.y + R[1] * x + R[4] * y + R[7] * z, o.z + R[2] * x + R[5] * y + R[8] * z], { hx, hy, hz } = t, C = b.col, dark = C.map((v) => v * 0.7);
+    if (b.wheel) { const N = 8, q = (k, x, f) => P(x, Math.cos(k / N * 6.2832) * hy * f, Math.sin(k / N * 6.2832) * hy * f); for (let k = 0; k < N; k++) { quad(d, q(k, -hx, 1), q(k + 1, -hx, 1), q(k + 1, hx, 1), q(k, hx, 1), C); for (const x of [-hx, hx]) { tri(d, P(x, 0, 0), q(k, x, 0.55), q(k + 1, x, 0.55), [206, 202, 196]); quad(d, q(k, x, 0.55), q(k + 1, x, 0.55), q(k + 1, x, 1), q(k, x, 1), dark); } } return; }
+    const c = (i) => P(i & 1 ? hx : -hx, i & 2 ? hy : -hy, i & 4 ? hz : -hz); for (const [a, e, f, g, k] of [[0, 1, 3, 2, 0], [4, 5, 7, 6, 0], [0, 1, 5, 4, 1], [2, 3, 7, 6, 0], [0, 2, 6, 4, 1], [1, 3, 7, 5, 1]]) quad(d, c(a), c(e), c(f), c(g), k ? dark : C); void race;
   }
 
   // Everything else that moves
@@ -251,6 +273,7 @@ export class Renderer {
     for (const q of this.world.signs) { if (q.s < s - 10 || q.s > s + 480) continue; if (q.kind === 'gate') this.board('gate' + q.gate, q.x, q.y, q.z, q.h, q.w, q.tall, q.off, q.side, 1); else if (q.kind === 'part') this.board('part' + q.part, q.x, q.y, q.z, q.h, q.w, q.tall, q.off, 0, 1); else if (q.kind === 'fork') this.board((q.gap ? 'jump' : 'fork') + (q.dir > 0 ? 'R' : 'L'), q.x, q.y, q.z, q.h, q.w, q.tall, q.off, 0, 1); else this.board('ad' + q.ad, q.x, q.y, q.z, q.h, q.w, q.tall, 0, 0, 0); }
     // Lane paint under the boards: three colours to aim for
     for (const q of tr.parts) if (near(q.s) && s < q.s + 5) for (let k = 0; k < 3; k++) { const w = sample(tr.P, q.s, 'wr'), col = rgb(PARTS[q.pick[k]].color), pt = (ss, dd) => { place(tr.P, ss, dd, o); return [o.x, o.y + 0.05, o.z]; }, c = (k - 1) * w * 0.667, h = w * 0.29; for (let e = 0; e < 5; e++) { const x = q.s - 62 + e * 13; quad(d, pt(x, c - h), pt(x + 4, c), pt(x + 8, c), pt(x + 4, c - h), col, 8); quad(d, pt(x, c + h), pt(x + 4, c), pt(x + 8, c), pt(x + 4, c + h), col, 8); } }
+    for (const b of this.bits) if ((b.tum.s - s) > -30 && b.tum.s - s < 260) this.bit(b, race);
     // Snow falls around the camera
     if (snow > 0.05) { const R = 26; for (let i = 0; i < 260 * snow; i++) { const f = (v, m) => ((v % m) + m) % m, x = cam.x + f(i * 7.31 + T * 3 - cam.x, R * 2) - R, y = cam.y + f(i * 3.77 - T * (6 + i % 4) - cam.y, 20) - 8, z = cam.z + f(i * 5.13 + T * 2 - cam.z, R * 2) - R; this.spot(x, y, z, 0.05 + (i % 3) * 0.02, 250, 252, 255, 8); } }
     for (const p of this.parts) if (p.life > 0) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vy -= p.fall * dt; p.size += p.grow * dt; const k = p.life / p.max; if (k > 0) { if (p.grow > 0) this.cloud(p.x, p.y, p.z, p.size, p.r, p.g, p.b, 8 + Math.ceil(k * 3)); else this.spot(p.x, p.y, p.z, p.size * (0.4 + 0.6 * k), p.r, p.g, p.b, p.glow); } }

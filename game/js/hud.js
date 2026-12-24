@@ -85,6 +85,11 @@ export class Hud {
     this.rect(x, y, 276, 86, INK, 0.82, 14); this.text('big', Math.round(me.v * KMH), x + 164, y + 22, CREAM, 1); this.text('small', 'km/h', x + 172, y + 43, CREAM, 0, 0.7);
     this.text('small', me.burning ? 'BURNING' : ready ? 'NITRO' : 'EMPTY', x + 262, y + 14, me.burning ? GOLD : ready ? CREAM : [0.6, 0.56, 0.6], 1);
     const bars = 14; for (let i = 0; i < bars; i++) { const on = k * bars > i + 0.25; this.rect(x + 16 + i * 17.4, y + 62, 14, 14, on ? (me.burning ? (Math.floor(race.time * 20 + i) & 1 ? CREAM : GOLD) : [0.23, 0.73, 0.78]) : [0.32, 0.3, 0.36], 1, 3); }
+    // Damage: the car from above, each side coloured by how badly it is bent
+    this.hurt = Math.max(0, (this.hurt || 0) - dt * 1.6); const dx = x - 100, dm = Math.round(Math.min(100, me.dmg)), bad = dm >= 75, tone = (v) => v < 0.12 ? [0.42, 0.4, 0.46] : v < 0.45 ? GOLD : v < 0.8 ? [0.95, 0.5, 0.18] : RED, dn = me.dent, blink = bad && Math.floor(race.time * 6) & 1;
+    this.rect(dx, y, 92, 86, this.hurt > 0 ? INK.map((v, i) => v + (RED[i] - v) * this.hurt) : INK, 0.82, 8); const cx0 = dx + 30, cy0 = y + 10;
+    for (const [k, a, b, w, h] of [[7, 0, 0, 9, 14], [0, 11, 0, 12, 10], [1, 25, 0, 9, 14], [6, 0, 17, 8, 14], [2, 26, 17, 8, 14], [5, 0, 34, 9, 14], [4, 11, 38, 12, 10], [3, 25, 34, 9, 14]]) this.rect(cx0 + a, cy0 + b, w, h, tone(dn[k]), 1); this.rect(cx0 + 11, cy0 + 13, 12, 22, [0.3, 0.28, 0.34], 1);
+    this.text('small', me.wrecked ? 'WRECKED' : dm ? `DAMAGE ${dm}` : 'NO DAMAGE', dx + 48, y + 73, me.wrecked || blink ? [1, 0.55, 0.4] : bad ? CREAM : dm ? CREAM : [0.7, 0.67, 0.7], 0.5, 1, 0.86);
     // Slide charge under the car
     if (me.drift && alive) { const n = race.tier(me), t = T.tiers, a = n >= 3 ? 1 : (me.charge - (n ? t[n - 1] : 0)) / (t[n] - (n ? t[n - 1] : 0)), cols = [[0.75, 0.72, 0.7], [0.23, 0.73, 0.78], GOLD, RED], cx = W / 2 - 60, cy = H * 0.775; this.rect(cx - 4, cy - 4, 128, 16, INK, 0.75, 3); this.rect(cx, cy, 120, 8, cols[n], 0.45, 2); this.rect(cx, cy, 120 * clamp(a, 0, 1), 8, cols[Math.min(3, n + 1)], 1, 2); }
     // Parts bolted on
