@@ -1,0 +1,345 @@
+// The race. Pure rules: no DOM, no drawing, runs in Node. One step is STEP seconds.
+import { T, STEP, FIELD, CARS, PARTS, CLASSES, RIVALS, PAINTS, TRAFFIC } from './data.js';
+import { makeRng } from './rng.js';
+import { buildTrack, place, project, sample, progress, DS } from './track.js';
+import { think } from './driver.js';
+
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+const carDef = (id) => CARS.find((c) => c.id === id) || CARS[0];
+export const HALF = 1.05, LONG = 4.3; // half a car's width, and the length two cars need
+
+export class Race {
+  // opts: tour, seed, level (0-2), car (id), human (false = the player's seat is driven too), skill (of that driver)
+  constructor({ tour, seed = 1, level = 0, car = 'hatchbackSports', human = true, skill = 1, track = null, solo = false, habits = {} }) {
+    this.tour = tour; this.level = level; this.cls = CLASSES[level]; this.rng = makeRng(seed);
+    this.track = track || buildTrack(tour);
+    const tr = this.track;
+    for (const c of tr.cells) c.back = 0;
+    this.traffic = tr.traffic.map((t) => ({ ...t, on: false, hit: 0, x: 0, y: 0, z: 0, h: 0, px: 0, py: 0, pz: 0, ph: 0, model: TRAFFIC[t.kind] }));
+    this.blocks = tr.blocks.map((b) => ({ ...b, hit: 0 }));
+    this.gates = tr.gates.map((g) => ({ ...g, through: [], shut: -1 }));
+    this.time = -3.4; this.leg = 0; this.events = []; this.over = false; this.tick = 0;
+    const names = this.rng.pickDistinct(RIVALS, FIELD - 1), order = [];
+    const seat = 13; // the player starts in the middle of the pack
+    this.cars = [];
+    for (let i = 0; i < FIELD; i++) {
+      const me = i === seat, def = me ? carDef(car) : this.rng.pick(CARS), row = Math.floor(i / 4), col = i % 4;
+      // Rivals from quickest to slowest, shuffled a little on the grid.
+      const c = {
+        i, me, human: me && human, name: me ? 'You' : names.pop(), def, paint: me ? def.paint : this.rng.pick(PAINTS), stripe: me ? def.stripe : this.rng.pick(['#fff1d6', '#2a2730', '#f3b62c', '#e8472b']), number: me ? 1 : 2 + i,
+        mods: { motor: 0, tyres: 0, tank: 0, ram: 0, tow: 0, springs: 0 },
+        path: tr.P, s: 118 - row * 11 - (col % 2) * 4, d: (col - 1.5) * 4.2, th: 0, v: 0, y: 0, vy: 0, dv: 0, air: false, airT: 0, trick: 0, trickOk: false,
+        drift: 0, charge: 0, body: 0, steer: 0, kickT: 0, kickN: 0, nitro: 0, burning: false, draft: 0, spinT: 0, safeT: 0, fallT: 0, rough: false, slick: false,
+        in: { steer: 0, gas: 0, brake: 0, drift: false, nitro: false }, was: false, gasT: 0,
+        alive: true, outT: -1, rank: i + 1, prog: 0, gate: 0, near: new Set(), hidden: false,
+        x: 0, z: 0, h: 0, px: 0, py: 0, pz: 0, ph: 0, pitch: 0, slip: 0, wheel: 0, part: '',
+        ai: { skill: me ? skill : 0, lane: this.rng.next() * 2 - 1, t: this.rng.next(), fork: -1, cut: false, err: 0, rage: 0, seed: this.rng.next() },
+        log: { rough: 0, hits: 0, smash: 0, slides: 0, burnt: 0, spins: 0, cuts: 0, cells: 0, near: 0, top: 0 },
+      };
+      if (c.def.perk === 'start') c.nitro = 30;
+      this.cars.push(c); order.push(c);
+    }
+    this.player = this.cars[seat]; this.player.ai.habits = habits;
+    if (solo) { this.cars = [this.player]; this.player.i = 0; }
+    // Every rival has a pace of its own, evenly spread, so each gate has somebody it can catch.
+    const rv = this.cars.filter((c) => !c.me), rank = this.rng.pickDistinct(rv.map((_, i) => i), rv.length);
+    rv.forEach((c, i) => { c.ai.skill = rank[i] / (rv.length - 1); });
+    this.pose(true); this.ranks();
+  }
+
+  say(t, c, o) { this.events.push({ t, i: c ? c.i : -1, x: c ? c.x : 0, y: c ? c.y : 0, z: c ? c.z : 0, me: !!(c && c.me), ...o }); }
+
+  // ------------------------------------------------------------ one step
+  step(input) {
+    const dt = STEP; this.tick++;
+    for (const c of this.cars) { c.px = c.x; c.py = c.y; c.pz = c.z; c.ph = c.h; }
+    for (const t of this.traffic) if (t.on) { t.px = t.x; t.py = t.y; t.pz = t.z; t.ph = t.h; }
+    const before = this.time; this.time += dt;
+    for (const n of [3, 2, 1]) if (before < -n && this.time >= -n) this.say('count', null, { n });
+    if (before < 0 && this.time >= 0) { this.say('go'); this.launch(); }
+    if (input) Object.assign(this.player.in, input);
+    const me = this.player; me.gasT = me.in.gas > 0.5 ? me.gasT + dt : 0;
+    if (this.time < 0) { this.pose(); return; }
+    for (const c of this.cars) {
+      if (!c.alive) { this.coast(c, dt); continue; }
+      if (!c.human && (this.tick + c.i) % 4 === 0) think(c, this, dt * 4);
+      this.drive(c, dt);
+    }
+    this.moveTraffic(dt);
+    this.contacts(dt);
+    this.pose();
+    if (this.tick % 6 === 0) this.ranks();
+    this.checkGates();
+  }
+
+  launch() {
+    const me = this.player;
+    for (const c of this.cars) {
+      if (c.human) { if (me.gasT > 0.05 && me.gasT < 0.75) { this.kick(c, 2); this.say('launch', c); } else if (me.gasT > 1.6) this.say('bog', c); } else if (this.rng.next() < 0.2 + this.cls.smart * 0.3) this.kick(c, 1);
+    }
+  }
+  kick(c, n) { c.kickT = Math.max(c.kickT, T.kick[n]); c.kickN = n; c.v += T.kickPush[n]; }
+  tank(c) { return T.tank * (1 + c.mods.tank * 0.25 + (c.def.perk === 'tank' ? 0.4 : 0)); }
+  fill(c, n) { c.nitro = Math.min(this.tank(c), c.nitro + n); }
+  top(c) {
+    let t = T.top * c.def.top * (1 + c.mods.motor * 0.022);
+    if (!c.human && !c.me) t *= c.ai.pace || this.cls.pace;
+    return t;
+  }
+
+  drive(c, dt) {
+    const p = c.path, I = c.in;
+    if (c.fallT > 0) { // in the ditch: back on the road, slowly
+      c.fallT -= dt; if (c.fallT <= 0) { c.s = p.gap[1] + 6; c.d = 0; c.th = 0; c.v = 24; c.safeT = 1.5; c.hidden = false; c.air = false; c.y = sample(p, c.s, 'y'); c.vy = 0; }
+      return;
+    }
+    const f = clamp(c.s / DS, 0, p.n - 1.001), i = f | 0, u = f - i;
+    const k = p.k[i] + (p.k[i + 1] - p.k[i]) * u, g = p.g[i] + (p.g[i + 1] - p.g[i]) * u, yr = p.y[i] + (p.y[i + 1] - p.y[i]) * u;
+    const wl = p.wl[i], wr = p.wr[i], sl = p.sl[i], sr = p.sr[i], snow = this.track.legs[p.leg[i]].B.slippery;
+    c.kickT = Math.max(0, c.kickT - dt); c.safeT = Math.max(0, c.safeT - dt);
+    if (c.spinT > 0) { c.spinT -= dt; if (c.spinT <= 0) { c.safeT = T.spinSafe; c.body = 0; } }
+    const spin = c.spinT > 0, tough = c.def.perk;
+
+    // Surface
+    const over = c.d > 0 ? c.d - wr : -c.d - wl;
+    c.rough = !c.air && over > 0.3;
+    const grassy = 1 - (1 - T.rough) * (tough === 'rough' ? 0.3 : tough === 'fragile' ? 1.25 : 1) * Math.pow(0.62, c.mods.springs);
+    let grip = c.def.grip * (1 + c.mods.tyres * 0.07) * (snow ? 0.94 : 1), topK = 1;
+    if (p.kind === 'dirt') { const soft = (tough === 'rough' ? 0.2 : 1) * Math.pow(0.6, c.mods.springs); topK *= 1 - (1 - T.dirt) * soft; grip *= 1 - (1 - T.dirtGrip) * soft; }
+    if (c.rough) { topK *= grassy; grip *= 0.86; c.log.rough += dt; }
+    if (c.slick && !c.air) grip *= 0.42;
+
+    // Steering. Keys move the wheel quickly but not at once; a pad's stick goes through the same wheel.
+    const want = spin ? 0 : clamp(I.steer, -1, 1), rate = (want === 0 || Math.sign(want) !== Math.sign(c.steer) ? 11 : 6.5) * dt;
+    c.steer += clamp(want - c.steer, -rate, rate);
+    const press = I.drift && !c.was; c.was = I.drift;
+    if (press && c.air && !c.trick) { const left = this.airLeft(c); if (left > 0.16) { c.trick = 0.001; this.say('trick', c); } }
+    if (press && !c.air && !spin && c.v > 18) { c.vy += 3.4; c.y += 0.02; c.hop = 0.14; this.say('hop', c); }
+    c.hop = Math.max(0, (c.hop || 0) - dt);
+    if (I.drift && !c.drift && !spin && Math.abs(c.steer) > 0.25 && c.v > 20 && (!c.air || c.hop > 0)) { c.drift = Math.sign(c.steer); c.charge = 0; }
+    let yaw;
+    if (c.drift) {
+      const m = c.steer * c.drift, eff = 0.62 + 0.38 * m;
+      yaw = c.drift * eff * Math.min(T.yawSlide, T.slide * grip / Math.max(c.v, 12));
+      c.charge += dt * (0.62 + 0.5 * Math.max(0, m)) * (1 + c.mods.tyres * 0.12) * (tough === 'slide' ? 1.3 : 1) * (c.rough ? 0 : 1);
+      const n = this.tier(c); if (n > (c.tierWas || 0)) this.say('tier', c, { n }); c.tierWas = n;
+      if (!I.drift || spin || c.v < 16) this.endDrift(c, !I.drift && !spin && c.v >= 16);
+    } else yaw = c.steer * Math.min(T.yaw, T.grip * grip / Math.max(c.v, 12)) * clamp(c.v / 9, 0, 1);
+    if (c.air && c.airT > 0.12) yaw *= 0.4;
+    // The nose and the way the car really goes: th is the way it goes, measured from the road.
+    const ds = c.v * Math.cos(c.th) / Math.max(0.35, 1 - k * c.d) * dt;
+    const hold = c.air && c.airT > 0.12 ? 0 : T.follow;
+    c.th += yaw * dt - k * ds * (1 - hold);
+    if (!c.drift && Math.abs(want) < 0.08) c.th -= c.th * 1.5 * dt; // hands off: the car settles along the road
+    c.th = clamp(c.th, -1.15, 1.15);
+
+    // Speed
+    if (I.nitro && !c.burning && c.nitro >= T.minBurn && !spin) { c.burning = true; this.say('burn', c); }
+    if (c.burning) { const q = Math.min(c.nitro, T.burn * dt); c.nitro -= q; c.log.burnt += q; if (!I.nitro || c.nitro <= 0 || spin) c.burning = false; }
+    const tow = c.draft * T.draftTop * (1 + c.mods.tow * 0.3 + (tough === 'draft' ? 0.3 : 0));
+    const top = this.top(c) * topK * (1 + tow + (c.kickT > 0 ? T.kickTop * (0.7 + c.kickN * 0.1) : 0) + (c.burning ? T.nitroTop : 0)) * (c.drift ? 0.97 : 1);
+    const go = spin ? 0 : I.gas;
+    if (c.v < top) c.v += (T.accel * c.def.accel * go * (1 - (c.v / top) ** 3) + (c.burning ? T.nitroAccel : 0) + (c.kickT > 0 ? 14 : 0)) * dt * (c.air ? 0.35 : 1);
+    else c.v -= Math.min(c.v - top, ((c.v - top) * 1.5 + 3 + (c.rough ? 16 : 0)) * dt);
+    if (!go && !c.air) c.v -= T.drag * dt;
+    if (I.brake && !c.air) c.v -= T.brake * dt;
+    if (!c.air) c.v -= g * 11 * dt;
+    if (spin) c.v -= 13 * dt;
+    if (!c.drift && !c.air) c.v -= Math.abs(c.steer) * Math.max(0, c.v - 34) * 0.05 * dt;
+    c.v = Math.max(0, c.v); c.log.top = Math.max(c.log.top, c.v);
+
+    // Move
+    c.s += ds; c.d += c.v * Math.sin(c.th) * dt + c.dv * dt; c.dv -= c.dv * Math.min(1, 4.5 * dt);
+    this.walls(c, wl, wr, sl, sr, dt);
+
+    // Height: roads fall away, ramps throw you
+    const pitch = g; let ground = yr;
+    if (c.path.gap && c.s > p.gap[0] && c.s < p.gap[1]) ground = yr - 14;
+    c.vy -= T.gravity * dt; c.y += c.vy * dt;
+    const onRoad = c.y <= ground + 0.001;
+    if (onRoad) {
+      if (c.air) this.land(c);
+      c.y = ground; c.vy = g * c.v * Math.cos(c.th); c.air = false; c.airT = 0;
+      if (ground < yr - 5) { c.fallT = 1.25; c.hidden = true; c.drift = 0; c.burning = false; this.say('ditch', c); c.log.hits++; }
+    } else { c.air = c.y > ground + 0.12 || c.air; if (c.air) c.airT += dt; }
+    if (c.trick) c.trick += dt;
+    c.pitch += ((c.air ? clamp(c.vy / Math.max(20, c.v), -0.5, 0.5) : pitch) - c.pitch) * Math.min(1, 10 * dt);
+
+    // The body leans and slides: only for the eye
+    const lean = c.drift ? c.drift * (0.34 + 0.2 * c.steer * c.drift) : c.steer * 0.07;
+    c.body += (lean - c.body) * Math.min(1, 9 * dt); c.slip = spin ? (1 - c.spinT / T.spin) * Math.PI * 4 : 0; c.wheel += c.v * dt / 0.45;
+
+    this.objects(c, ds);
+    this.changePath(c);
+  }
+
+  // Seconds until the wheels touch the road again, if it goes on as it does here.
+  airLeft(c) { const g = sample(c.path, c.s, 'g') * c.v, up = c.vy - g, h = Math.max(0, c.y - sample(c.path, c.s, 'y')); return (up + Math.sqrt(Math.max(0, up * up + 2 * T.gravity * h))) / T.gravity; }
+  tier(c) { return c.charge >= T.tiers[2] ? 3 : c.charge >= T.tiers[1] ? 2 : c.charge >= T.tiers[0] ? 1 : 0; }
+  endDrift(c, good) {
+    const n = this.tier(c);
+    if (good && n) { this.kick(c, n); this.fill(c, T.tierNitro[n]); c.log.slides++; this.say('kick', c, { n }); }
+    c.drift = 0; c.charge = 0; c.tierWas = 0;
+  }
+  land(c) {
+    const hard = c.airT > 0.3;
+    if (c.trick) {
+      if (c.trick > T.trickTime) { this.kick(c, 2); this.fill(c, T.trick * (1 + c.mods.springs * 0.4)); this.say('tricked', c); } else { c.v *= 0.86; this.say('stumble', c); }
+      c.trick = 0;
+    } else if (hard) c.v *= 1 - 0.05 * Math.pow(0.5, c.mods.springs);
+    if (hard) this.say('land', c);
+  }
+  walls(c, wl, wr, sl, sr, dt) {
+    const hi = wr + sr - HALF, lo = -(wl + sl - HALF);
+    if (c.d <= hi && c.d >= lo) return;
+    const out = c.d > hi ? 1 : -1, hit = Math.max(0, Math.sin(c.th) * out * c.v + c.dv * out);
+    c.d = out > 0 ? hi : lo; c.th = out * Math.min(0, -Math.abs(c.th) * 0.35 - 0.015); c.dv = -out * Math.min(6, hit * 0.25);
+    if (hit > 7) { c.v *= 1 - Math.min(0.35, hit * 0.011); if (c.drift && hit > 13) this.endDrift(c, false); c.log.hits++; this.say('wall', c, { hit, side: out }); } else { c.v -= 15 * dt; if (this.tick % 12 === c.i % 12) this.say('scrape', c, { side: out }); }
+  }
+
+  objects(c, ds) {
+    const tr = this.track, p = c.path, s0 = c.s - ds;
+    c.slick = false;
+    for (const q of tr.slicks) if (q.path === p && Math.abs(c.s - q.s) < q.len / 2 && Math.abs(c.d - q.d) < q.w) c.slick = true;
+    if (!c.air) for (const r of tr.ramps) if (r.path === p && c.s >= r.s && s0 < r.s + r.len && Math.abs(c.d - r.d) < r.w + 0.5) {
+      c.y = Math.max(c.y, sample(p, c.s, 'y') + clamp((c.s - r.s) / r.len, 0, 1) * r.h);
+      if (c.s >= r.s + r.len) { c.vy = sample(p, c.s, 'g') * c.v + c.v * T.ramp; c.air = true; c.airT = 0; if (c.drift) this.endDrift(c, true); this.say('jump', c); } else c.vy = Math.max(c.vy, 0);
+    }
+    for (const q of tr.cells) if (q.path === p && this.time > q.back && Math.abs(q.s - c.s) < 2.2 && Math.abs(q.d - c.d) < 1.9 && Math.abs(c.y - sample(p, c.s, 'y') - q.air) < 2.6) { q.back = this.time + 1.6; this.fill(c, T.cell); c.log.cells++; this.say('cell', c, { cell: q.i }); }
+    for (const b of this.blocks) if (b.path === p && !b.hit && Math.abs(b.s - c.s) < 26) {
+      const a = b.s - c.s, e = b.d - c.d;
+      if (Math.abs(a) < b.r + 1.9 && Math.abs(e) < b.r + HALF && c.y - sample(p, c.s, 'y') < 1.8) {
+        if (b.solid && !(c.burning && c.mods.ram > 1)) { c.d = b.d - Math.sign(e || 1) * (b.r + HALF); c.dv = -Math.sign(e || 1) * 7; c.v *= Math.abs(e) < b.r * 0.6 ? 0.45 : 0.72; c.log.hits++; this.say('crash', c); if (c.drift) this.endDrift(c, false); } else { b.hit = this.time; b.hv = c.v; b.hd = c.th; c.v *= b.r > 1 ? 0.9 : 0.97; this.say('crate', c, { r: b.r }); }
+      } else if (a < 0 && s0 < b.s && Math.abs(e) < b.r + 2.4) this.nearMiss(c);
+    }
+    for (const t of this.traffic) if (t.on && !t.hit && p === tr.P && Math.abs(t.s - c.s) < 12) {
+      const a = t.s - c.s, e = t.d - c.d;
+      if (Math.abs(a) < 4.6 && Math.abs(e) < 2.3 && c.y - t.y < 2) {
+        if (c.burning || c.def.perk === 'ram') { t.hit = this.time; t.hv = c.v; t.side = Math.sign(e || 1); c.v *= 0.9; this.say('smash', c, { traffic: 1 }); c.log.smash++; this.fill(c, T.smash); } else if (Math.abs(a) > 3) { c.v = Math.min(c.v, t.v * 0.9); c.s = t.s - Math.sign(a) * 4.7; t.hit = this.time; t.hv = 30; t.side = Math.sign(e || 1); c.log.hits++; this.say('crash', c); if (c.drift) this.endDrift(c, false); } else { c.d = t.d - Math.sign(e || 1) * 2.35; c.dv = -Math.sign(e || 1) * 6; c.v *= 0.86; this.say('bump', c); }
+      } else if (a < 0 && a > -5 && Math.abs(e) < 3.7 && !c.near.has(t)) { c.near.add(t); this.nearMiss(c); }
+    }
+    if (p === tr.P) for (const q of tr.parts) if (s0 < q.s && c.s >= q.s) {
+      const w = sample(p, c.s, 'wr'), lane = c.d < -w / 3 ? 0 : c.d > w / 3 ? 2 : 1, part = PARTS[q.pick[lane]];
+      c.mods[part.id]++; c.part = part.id; if (part.id === 'tank') this.fill(c, 40); if (c.def.perk === 'start') this.fill(c, 30);
+      this.say('part', c, { part: part.id, lane });
+    }
+  }
+  nearMiss(c) { this.fill(c, T.nearMiss * (c.def.perk === 'near' ? 2 : 1)); c.log.near++; this.say('near', c); }
+
+  changePath(c) {
+    const tr = this.track;
+    if (c.path === tr.P) {
+      for (const f of tr.forks) if (c.s >= f.sS && c.s < f.sS + 9 && c.lastFork !== f) {
+        c.lastFork = f; const edge = Math.abs(f.dS) - f.w - 0.7, x = c.d * f.side;
+        if (x > edge) {
+          if (x < edge + 1.2) { this.say('crash', c); c.v *= 0.6; c.log.hits++; }
+          const o = place(tr.P, c.s, c.d, {}), q = project(f.path, o.x, o.z, 2), hb = sample(f.path, clamp(q.s, 0, f.path.len), 'h');
+          c.th += hb - o.h; c.path = f.path; c.s = clamp(q.s, 0, 20); c.d = q.d; c.fork = f; c.log.cuts++; this.say('fork', c);
+        } else if (x > edge - 1.2) { this.say('crash', c); c.v *= 0.6; c.d = f.side * (edge - 1.2); c.log.hits++; }
+      }
+    } else if (c.s >= c.path.len - 0.01) {
+      const f = c.fork, o = place(c.path, c.s, c.d, {}), q = project(tr.P, o.x, o.z, f.sM);
+      c.th += sample(tr.P, q.s, 'h') - o.h; c.path = tr.P; c.s = q.s; c.d = q.d; c.fork = null;
+    }
+  }
+
+  // Cars that did not make the gate: roll to a stop, or into the shutter.
+  coast(c, dt) {
+    if (c.hidden) return;
+    const G = this.track.P, g = this.gates[c.gate]; c.outT += dt; c.burning = false; c.drift = 0; c.kickT = 0; c.body *= 0.97;
+    if (c.path !== G) { c.v = Math.max(0, c.v - 40 * dt); c.s = Math.min(c.path.len - 1, c.s + c.v * dt); } else {
+      const room = g.s - 3 - c.s; const hold = c.v * c.v / (2 * Math.max(2, room)); c.v = Math.max(0, c.v - clamp(hold * 0.8, 10, 34) * dt); c.s += c.v * dt; c.d += c.v * Math.sin(c.th) * dt; c.th *= 1 - 2 * dt;
+      if (c.s > g.s - 3) { c.s = g.s - 3; if (c.v > 5) { this.say('wreck', c); c.hidden = true; } c.v = 0; }
+    }
+    c.y = Math.max(sample(c.path, c.s, 'y'), c.y - 14 * dt);
+    if (c.outT > 6) c.hidden = true;
+  }
+
+  moveTraffic(dt) {
+    const lead = this.leadS || 0, tail = this.tailS || 0;
+    for (const t of this.traffic) {
+      if (!t.on) { if (t.s - lead < 420 && t.s > lead - 50 && !t.gone) { t.on = true; t.fresh = true; } else continue; }
+      if (t.hit) { if (this.time - t.hit > 3) { t.on = false; t.gone = true; } continue; }
+      const end = this.gates[t.leg].s - 150, w = sample(this.track.P, t.s, 'wr');
+      if (t.s > end - 120) { t.v = Math.max(0, t.v - 9 * dt); t.d += (Math.sign(t.d || 1) * (w + 2.2) - t.d) * 0.9 * dt; }
+      t.s += t.v * dt; if (t.s < tail - 80) { t.on = false; t.gone = true; }
+    }
+  }
+
+  contacts(dt) {
+    const L = this.cars;
+    for (const c of L) c.towed = 0;
+    for (let i = 0; i < L.length; i++) {
+      const a = L[i]; if (!a.alive || a.fallT > 0) continue;
+      for (let j = i + 1; j < L.length; j++) {
+        const b = L[j]; if (!b.alive || b.path !== a.path || b.fallT > 0) continue;
+        const ds = b.s - a.s; if (ds > 40 || ds < -40) continue;
+        const dd = b.d - a.d, front = ds > 0 ? b : a, rear = ds > 0 ? a : b, gap = Math.abs(ds);
+        const far = T.draftFar * (1 + rear.mods.tow * 0.3 + (rear.def.perk === 'draft' ? 0.35 : 0));
+        if (gap > T.draftNear && gap < far && Math.abs(dd) < T.draftSide && rear.v > 26 && !rear.air) rear.towed = Math.max(rear.towed, 1);
+        if (gap < LONG && Math.abs(dd) < HALF * 2 && Math.abs(a.y - b.y) < 1.7) this.bump(a, b, front, rear, ds, dd);
+      }
+    }
+    for (const c of L) if (c.alive) { const was = c.draft; c.draft = clamp(c.draft + (c.towed ? 1.7 : -1.3) * dt, 0, 1); if (c.towed && c.draft > 0.5) this.fill(c, T.draftFill * (1 + c.mods.tow * 0.3) * dt); if (was < 0.5 && c.draft >= 0.5) this.say('tow', c); }
+  }
+  weight(c) { return c.def.mass * (1 + c.mods.ram * 0.3 + (c.def.perk === 'ram' ? 0.5 : 0)); }
+  bump(a, b, front, rear, ds, dd) {
+    const ma = this.weight(a), mb = this.weight(b), side = Math.sign(dd || 1), key = a.i * 32 + b.i;
+    this.hitAt = this.hitAt || new Map(); const fresh = this.time - (this.hitAt.get(key) ?? -9) > 0.35; this.hitAt.set(key, this.time);
+    const nose = Math.abs(ds) / LONG > Math.abs(dd) / (HALF * 2) * 0.92;
+    if (nose) {
+      const rel = rear.v - front.v, over = LONG - Math.abs(ds), mr = this.weight(rear), mf = this.weight(front);
+      rear.s -= over * mf / (mr + mf); front.s += over * mr / (mr + mf);
+      if (rel > 0) { const v = (rear.v * mr + front.v * mf) / (mr + mf); if (rear.burning && !front.burning && front.safeT <= 0 && front.spinT <= 0 && rel > 5) { rear.v = Math.max(v, rear.v * 0.95); this.spinOut(front, rear); } else { rear.v = v - rel * 0.15; front.v = v + rel * 0.25; if (fresh && rel > 3) this.say('bump', rear, { rel, b: front.i }); } }
+    } else {
+      const over = HALF * 2 - Math.abs(dd); a.d -= side * over * mb / (ma + mb); b.d += side * over * ma / (ma + mb);
+      const push = Math.abs(a.v * Math.sin(a.th) - b.v * Math.sin(b.th)) * 0.5 + 2.5;
+      const pa = b.burning && !a.burning ? 1.9 : 1, pb = a.burning && !b.burning ? 1.9 : 1;
+      a.dv = clamp(a.dv - side * push * pa * mb / (ma + mb) * 2, -13, 13); b.dv = clamp(b.dv + side * push * pb * ma / (ma + mb) * 2, -13, 13);
+      if (fresh) this.say('bump', a.me ? a : b, { rel: push, b: a.me ? b.i : a.i });
+    }
+  }
+  spinOut(c, by) {
+    c.spinT = T.spin * (c.def.perk === 'tough' ? 0.5 : 1) * Math.pow(0.75, c.mods.ram); c.v *= 0.72; c.burning = false; if (c.drift) this.endDrift(c, false); c.log.spins++;
+    if (by) { by.log.smash++; this.fill(by, T.smash); this.say('smash', by, { b: c.i }); }
+    this.say('spin', c, { by: by ? by.i : -1 });
+  }
+
+  // ------------------------------------------------------------ places and gates
+  ranks() {
+    let lead = 0, tail = 1e9;
+    for (const c of this.cars) if (c.alive) { c.prog = progress(c.path, c.s); lead = Math.max(lead, c.prog); tail = Math.min(tail, c.prog); }
+    this.leadS = lead; this.tailS = tail;
+    this.order = this.cars.filter((c) => c.alive).sort((a, b) => b.prog - a.prog);
+    this.order.forEach((c, i) => { c.rank = i + 1; });
+    this.left = this.order.length;
+  }
+  checkGates() {
+    for (let gi = 0; gi < this.gates.length; gi++) {
+      const g = this.gates[gi]; if (g.shut >= 0 || this.leadS < g.s - 60) continue;
+      for (const c of this.order) if (c.alive && c.gate === gi && c.path === this.track.P && c.s >= g.s) {
+        g.through.push(c); c.gate = gi + 1; this.say('through', c, { n: g.through.length, slots: g.slots, gate: gi });
+        if (g.through.length >= g.slots) { this.shutGate(g, gi); break; }
+      }
+    }
+  }
+  shutGate(g, gi) {
+    g.shut = this.time; this.ranks();
+    const last = g.through[g.through.length - 1], out = this.order.filter((c) => c.gate <= gi);
+    out.forEach((c, k) => { c.alive = false; c.outT = 0; c.rank = g.slots + 1 + k; c.gate = gi; c.short = g.s - c.prog; c.late = c.short / Math.max(20, c.v); });
+    this.say('shut', null, { gate: gi, out: out.map((c) => c.i), last: last.i }); this.leg = Math.min(gi + 1, this.gates.length - 1);
+    this.ranks();
+    if (gi === this.gates.length - 1) { this.over = true; this.winner = g.through[0]; this.winner.rank = 1; }
+  }
+  // The gate the player has to make next: how many places are left, and how far the last safe car is.
+  danger(c = this.player) {
+    const g = this.gates[Math.min(c.gate, this.gates.length - 1)], cut = g.slots, safe = c.rank <= cut;
+    const other = this.order[safe ? cut : cut - 1]; // the best car outside, or the last car inside
+    return { gate: g, cut, safe, left: g.slots - g.through.length, togo: g.s - c.prog, gap: other ? c.prog - other.prog : 0 };
+  }
+
+  pose(first) {
+    for (const c of this.cars) { place(c.path, c.s, c.d, c.o || (c.o = {})); c.x = c.o.x; c.z = c.o.z; c.h = c.o.h - c.th - c.body - c.slip; if (this.time < 0 || first) c.y = c.o.y; if (first) { c.px = c.x; c.py = c.y; c.pz = c.z; c.ph = c.h; } }
+    for (const t of this.traffic) if (t.on && !t.hit) { const o = place(this.track.P, t.s, t.d, t.o || (t.o = {})); t.x = o.x; t.y = o.y; t.z = o.z; t.h = o.h; if (t.fresh) { t.fresh = false; t.px = t.x; t.py = t.y; t.pz = t.z; t.ph = t.h; } }
+  }
+}

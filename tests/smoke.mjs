@@ -1,59 +1,37 @@
-// Browser smoke test: serves the game, lets the playtest bot play a whole game
-// through real clicks, fails on any script error, and saves screenshots.
-// Run: node tests/smoke.mjs [dir]   (dir defaults to game/; verify.sh passes build/web)
+// Browser test: opens the real page, clicks through every screen, drives with real keys, lets the bot finish a race,
+// fails on any script error and saves screenshots to build/screens. Run: node tests/smoke.mjs [dir]
+// With ?test the page does not run its own clock: slow machines draw a few frames, and the race still goes its whole way.
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
+import { launch } from '../tools/browser.mjs';
 import { serve } from '../tools/serve.mjs';
-
-const { chromium } = createRequire(import.meta.url)('playwright');
-const dir = process.argv[2] || 'game';
-const OUT = 'build/screens';
-fs.mkdirSync(OUT, { recursive: true });
-
-const server = await serve(dir);
-const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-const errors = [];
-page.on('pageerror', (e) => errors.push(String(e)));
-page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-page.on('requestfailed', (r) => errors.push(`request failed: ${r.url()}`));
-const failures = [];
-const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failures.push(what); };
-
+const dir = process.argv[2] || 'game', OUT = 'build/screens'; fs.mkdirSync(OUT, { recursive: true });
+const server = await serve(dir), browser = await launch(), page = await browser.newPage({ viewport: { width: 1280, height: 720 } }), url = `http://127.0.0.1:${server.address().port}/`;
+const errors = [], failures = [], check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failures.push(what); };
+page.on('pageerror', (e) => errors.push(e.stack || String(e))); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); }); page.on('requestfailed', (r) => errors.push(`request failed: ${r.url()}`));
+const act = (a, v) => page.click(`[data-act="${a}"]${v === undefined ? '' : `[data-v="${v}"]`}`), shot = (n) => page.screenshot({ path: `${OUT}/${n}.png` }), ticks = (n, dt = 1 / 30) => page.evaluate(([n, dt]) => { for (let i = 0; i < n; i++) window.__pw.tick(dt); }, [n, dt]);
+const colours = async () => page.evaluate(() => { const R = window.__pw.R, gl = R.gl, a = new Uint8Array(4 * R.w * R.h); gl.bindFramebuffer(gl.FRAMEBUFFER, R.fbo); gl.readPixels(0, 0, R.w, R.h, gl.RGBA, gl.UNSIGNED_BYTE, a); gl.bindFramebuffer(gl.FRAMEBUFFER, null); const s = new Set(); for (let i = 0; i < a.length; i += 4 * 37) s.add((a[i] >> 3) << 10 | (a[i + 1] >> 3) << 5 | a[i + 2] >> 3); return s.size; });
 try {
-  await page.goto(`http://127.0.0.1:${server.address().port}/?seed=4242`);
-  await page.waitForSelector('body[data-ready="1"]', { timeout: 15000 });
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: `${OUT}/1-title.png` });
-  await page.evaluate(async () => { const m = await import('./js/bot.js'); window.__bot = new m.Bot(); });
-  await page.click('[data-act="start"]');
-  // SAMPLE: the bot watches the game state and clicks the real lane buttons.
-  // After STOP_AT smacks it stops playing, so the game always reaches game over
-  // (a fast CI machine can otherwise keep the bot alive for minutes).
-  const STOP_AT = 15;
-  let shot = false;
-  for (let i = 0; i < 4000; i++) {
-    const s = await page.evaluate(() => ({ phase: window.__pw.state.phase, score: window.__pw.state.game.score }));
-    if (s.phase !== 'play') break;
-    const act = s.score < STOP_AT ? await page.evaluate(() => window.__bot.decide(window.__pw.state.game, 0.05)) : null;
-    if (act) await page.click(`[data-lane="${act.lane}"]`);
-    if (!shot && s.score >= 5) { await page.screenshot({ path: `${OUT}/2-play.png` }); shot = true; }
-    await page.waitForTimeout(30);
-  }
-  await page.waitForSelector('#modal.on [data-act="start"]', { timeout: 10000 }).catch(() => {});
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: `${OUT}/3-over.png` });
-  const score = await page.evaluate(() => window.__pw.state.game.score);
-  console.log(`smoke: score ${score}`);
-  check((await page.evaluate(() => window.__pw.state.phase)) === 'over', 'the bot plays a whole game by clicking the real page');
-  check(score >= 5, 'the bot scores in the browser');
-  check(await page.isVisible('#modal.on [data-act="start"]'), 'the game over screen offers a new game');
-} catch (e) {
-  failures.push(String(e));
-  console.log(`FAIL ${e}`);
-}
+  await page.goto(url + '?test'); await page.waitForSelector('body[data-ready="1"]', { timeout: 90000 }); await ticks(2); await shot('1-title');
+  await act('help'); check(await page.isVisible('.keys'), 'how to drive opens'); await act('close');
+  await act('settings'); await act('opt', 'shake'); check(await page.evaluate(() => window.__pw.save.d.opt.shake) === false, 'a setting changes and is kept'); await act('opt', 'shake'); await act('close');
+  await act('setup'); await shot('2-setup'); check(await page.locator('.pick').count() === 5 && await page.locator('.pick:disabled').count() === 3, 'five roads, three of them still to earn');
+  await act('car', '-1'); check(/Locked/.test(await page.textContent('.car h3')), 'the last car is still locked'); await act('car', '1');
+  await page.keyboard.press('Escape'); check(await page.isVisible('#title'), 'Esc goes back to the title'); await act('setup'); await act('level', '0'); await act('go');
+  await page.waitForSelector('body[data-screen="race"]', { timeout: 60000 }); await page.waitForTimeout(300);
+  // Real keys, from the lights on
+  await ticks(10); await page.evaluate(() => { while (window.__pw.race.time < -0.3) window.__pw.tick(1 / 15); }); await page.keyboard.down('ArrowUp'); await ticks(110); await shot('3-race'); const v = await page.evaluate(() => window.__pw.race.player.v); check(v > 35, `the Up key drives (${Math.round(v * 4.1)} km/h)`);
+  const d0 = await page.evaluate(() => window.__pw.race.player.d); await page.keyboard.down('ArrowRight'); await ticks(14); await page.keyboard.up('ArrowRight'); check(await page.evaluate(() => window.__pw.race.player.d) > d0 + 0.3, 'the Right key steers right'); await page.keyboard.up('ArrowUp');
+  check(await colours() > 60, `the race is drawn (${await colours()} colours)`);
+  await page.keyboard.press('Escape'); check(await page.isVisible('.veil'), 'Esc pauses'); await page.keyboard.press('Escape'); check(!(await page.isVisible('.veil')), 'and drives on');
+  // The bot takes the wheel to the end of the race
+  await page.evaluate(() => { const r = window.__pw.race; r.player.human = false; r.player.ai.skill = 1; }); for (let g = 0; g < 6; g++) { await page.evaluate((g) => { const p = window.__pw, r = p.race; let n = 0; while (!r.over && r.player.alive && r.gates[g].s - r.player.prog > 40 && n++ < 20000) { r.step(); r.events.length = 0; } p.cam.fresh = true; for (let i = 0; i < 50 && p.ended >= 0; i++) p.tick(1 / 30); }, g); if (g === 0 || g === 3) await shot(`4-gate-${g + 1}`); if (await page.evaluate(() => window.__pw.ended !== 0)) break; }
+  await page.evaluate(() => { const p = window.__pw; for (let i = 0; i < 900 && !(p.ended < 0); i++) p.tick(1 / 15); }); await page.waitForTimeout(500); await ticks(8); await shot('5-result');
+  const end = await page.evaluate(() => ({ rank: window.__pw.race.player.rank, gate: window.__pw.race.player.gate, saved: window.__pw.save.d })); console.log(`     the race ended ${end.rank}. after ${end.gate} gates`); check(await page.isVisible('#result') && end.saved.races === 1 && end.saved.gates === end.gate && end.saved.best.coast[0] === end.rank, 'the result is shown and kept');
+  await act('again'); await page.waitForTimeout(300); check(await page.evaluate(() => window.__pw.race.time < 0 && window.__pw.screen === 'race'), 'Race again starts over');
+  // Every other road, once: it has to build and draw
+  for (const id of ['peaks', 'diesel', 'night', 'daily']) { await page.evaluate((id) => { window.__pw.watch(id); window.__pw.fast(3000); window.__pw.tick(1 / 30); window.__pw.tick(1 / 30); }, id); check(await colours() > 40, `${id} is drawn`); await shot('6-' + id); }
+  // The page's own clock, without ?test
+  await page.goto(url); await page.waitForSelector('body[data-ready="1"]', { timeout: 90000 }); await page.waitForTimeout(2500); check(await page.evaluate(() => window.__pw.stats.frames) > 1, 'the title runs by itself');
+} catch (e) { failures.push(String(e)); console.log(`FAIL ${e.stack}`); }
 check(errors.length === 0, `no script errors${errors.length ? `: ${errors.join(' | ')}` : ''}`);
-await browser.close();
-server.close();
-if (failures.length) { console.log('SMOKE FAIL'); process.exit(1); }
-console.log(`SMOKE PASS (screenshots in ${OUT}/)`);
+await browser.close(); server.close(); if (failures.length) { console.log('SMOKE FAIL'); process.exit(1); } console.log(`SMOKE PASS (screenshots in ${OUT}/)`);
