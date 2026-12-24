@@ -290,7 +290,7 @@ export class Race {
     if (nose) {
       const rel = rear.v - front.v, over = LONG - Math.abs(ds), mr = this.weight(rear), mf = this.weight(front);
       rear.s -= over * mf / (mr + mf); front.s += over * mr / (mr + mf);
-      if (rel > 0) { const v = (rear.v * mr + front.v * mf) / (mr + mf); if (rear.burning && !front.burning && front.safeT <= 0 && front.spinT <= 0 && rel > 3) { rear.v = Math.max(v, rear.v * 0.95); this.spinOut(front, rear); } else { rear.v = v - rel * 0.15; front.v = v + rel * 0.25; if (fresh && rel > 3) this.say('bump', rear, { rel, b: front.i }); } }
+      if (rel > 0) { const v = (rear.v * mr + front.v * mf) / (mr + mf); if (rear.burning && !front.burning && front.safeT <= 0 && front.spinT <= 0 && rel > 5) { rear.v = Math.max(v, rear.v * 0.95); this.spinOut(front, rear); } else { rear.v = v - rel * 0.15; front.v = v + rel * 0.25; if (fresh && rel > 3) this.say('bump', rear, { rel, b: front.i }); } }
     } else {
       const over = HALF * 2 - Math.abs(dd); a.d -= side * over * mb / (ma + mb); b.d += side * over * ma / (ma + mb);
       const push = Math.abs(a.v * Math.sin(a.th) - b.v * Math.sin(b.th)) * 0.5 + 2.5;

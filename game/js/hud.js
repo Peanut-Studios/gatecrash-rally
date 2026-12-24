@@ -62,7 +62,7 @@ export class Hud {
     // Place, and what the next gate wants
     const last = me.gate >= race.gates.length - 1, rank = String(me.rank), rw = this.width('huge', rank);
     this.rect(18, 20, Math.max(178, rw + 92), 104, INK, 0.82, 16); this.rect(18, 124, Math.max(178, rw + 92), 6, state, 1, 0);
-    this.text('huge', rank, 38, 62, this.rankT > 0 ? (this.rankUp ? GOLD : [1, 0.55, 0.4]) : CREAM, 0, 1, 1); this.text('mid', '/' + race.left, 46 + rw, 101, CREAM, 0, 0.75);
+    this.text('huge', rank, 38, 62, this.rankT > 0 ? (this.rankUp ? GOLD : [1, 0.55, 0.4]) : CREAM, 0, 1, 1); if (alive) this.text('mid', '/' + race.left, 46 + rw, 101, CREAM, 0, 0.75);
     if (alive) {
       const gap = Math.round(Math.abs(D.gap)), word = last ? (D.safe ? 'LEADING' : 'CATCH THE LEADER') : D.safe ? 'SAFE' : 'NOT SAFE', tail = `${gap} m`;
       this.rect(18, 134, 250, 34, urgent ? CREAM : state, 0.95, 6); this.text('txt', `${word}  ${D.safe ? '+' : '-'}${tail}`, 32, 151, urgent ? RED : CREAM);

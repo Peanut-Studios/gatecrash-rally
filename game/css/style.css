@@ -33,7 +33,7 @@ kbd { font: 700 .92em Barlow, sans-serif; background: var(--ink); color: var(--c
 #title .band { position: absolute; top: 0; bottom: 0; left: 0; width: calc(var(--u) * 53); clip-path: polygon(88.6% 0, 100% 0, 78.6% 100%, 67.3% 100%); background: linear-gradient(90deg, var(--red) 0 80%, var(--red)); }
 #title .band.b { width: calc(var(--u) * 56.5); clip-path: polygon(93.6% 0, 100% 0, 80% 100%, 73.7% 100%); background: var(--gold); }
 #title .in { position: absolute; left: calc(var(--u) * 4); top: 50%; transform: translateY(-50%); width: calc(var(--u) * 37); pointer-events: auto; }
-#title h1 { font-size: calc(var(--u) * 9.6); color: var(--red); line-height: .84; margin-left: calc(var(--u) * -.4); }
+#title h1 { font-size: calc(var(--u) * 8.1); color: var(--red); line-height: .84; margin-left: calc(var(--u) * -.4); }
 #title h1 span { display: block; color: var(--ink); font-size: .72em; margin-top: .06em; }
 #title p { margin: calc(var(--u) * 1.9) 0 calc(var(--u) * 2.3); font-size: calc(var(--u) * 2.05); line-height: 1.2; max-width: calc(var(--u) * 29); }
 #title .menu { display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--u) * .7); }

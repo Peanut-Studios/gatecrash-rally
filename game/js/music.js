@@ -22,9 +22,9 @@ export async function renderSong(id) {
   const S = SONGS[id], Off = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!S || !Off) return null;
   const step = 60 / S.bpm / 4, bars = Math.max(16, S.lead.length), len = bars * 16 * step, SR = 32000;
   const freq = (deg, oct = 0) => { const n = S.scale.length, o = Math.floor(deg / n); return 440 * 2 ** ((S.root + S.scale[deg - o * n] + 12 * (o + oct) - 69) / 12); };
-  const layer = async (fill) => {
+  const layer = async (fill, loud) => {
     // A little longer than the loop: what rings on past the end is added back to the start.
-    const x = new Off(2, Math.ceil((len + 1.2) * SR), SR), out = x.createGain(); out.gain.value = 0.55; out.connect(x.destination);
+    const x = new Off(2, Math.ceil((len + 1.2) * SR), SR), out = x.createGain(); out.gain.value = loud; out.connect(x.destination);
     const nb = x.createBuffer(1, SR, SR), nd = nb.getChannelData(0); let a = 7; for (let i = 0; i < SR; i++) { a = (a * 16807) % 2147483647; nd[i] = a / 1073741824 - 1; }
     const pulse = (duty) => { const n = 24, re = new Float32Array(n), im = new Float32Array(n); for (let i = 1; i < n; i++) im[i] = 2 / (i * Math.PI) * Math.sin(Math.PI * i * duty); return x.createPeriodicWave(re, im); }, P25 = pulse(0.25), P50 = pulse(0.5);
     const note = (t, f, d, v, wave, o = {}) => { const s = x.createOscillator(), g = x.createGain(); if (typeof wave === 'string') s.type = wave; else s.setPeriodicWave(wave); s.frequency.value = f; if (o.slide) { s.frequency.setValueAtTime(f * o.slide, t); s.frequency.exponentialRampToValueAtTime(f, t + 0.05); } if (o.vib && d > 0.25) { const l = x.createOscillator(), lg = x.createGain(); l.frequency.value = 5.6; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(f * 0.008, t + 0.3); l.connect(lg); lg.connect(s.frequency); l.start(t); l.stop(t + d + 0.1); } g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.006); g.gain.setTargetAtTime(v * (o.hold ?? 0.6), t + 0.01, o.decay || 0.12); g.gain.setTargetAtTime(0, t + d * 0.92, o.rel || 0.03); let n = s; if (o.cut) { const q = x.createBiquadFilter(); q.type = 'lowpass'; q.frequency.setValueAtTime(o.cut, t); q.frequency.setTargetAtTime(o.cut * 0.35, t, 0.12); q.Q.value = 3; n.connect(q); n = q; } n.connect(g); if (o.pan) { const p = x.createStereoPanner(); p.pan.value = o.pan; g.connect(p); p.connect(out); } else g.connect(out); s.start(t); s.stop(t + d + 0.25); };
@@ -40,7 +40,7 @@ export async function renderSong(id) {
       for (const i of S.drums === 'easy' ? [4, 12] : [2, 6, 10, 14]) for (const [k, p] of [[0, -0.4], [2, 0.1], [4, 0.45]]) note(at(b, i), freq(ch + k, 1), step * (S.drums === 'easy' ? 3 : 1.4), 0.075, P50, { hold: 0.4, cut: 2600, pan: p });
       let st = 0; for (const q of S.lead[b % S.lead.length].split(' ')) { const [d, l] = q.split(':'); if (d !== '.') note(at(b, st), freq(+d, 1), l * step * 0.95, 0.17, P25, { vib: 1, hold: 0.75, slide: l > 5 ? 0.94 : 0, pan: 0.12 }); st += +l; }
     }
-  });
-  const tight = await layer(({ note, hit, P25 }) => { for (let b = 0; b < bars; b++) { const ch = S.chords[b % S.chords.length]; for (let i = 0; i < 16; i++) { note(at(b, i), freq(ch + S.arp[i % 4], i % 8 > 3 ? 3 : 2), step * 0.7, 0.07, P25, { hold: 0.3, pan: i & 1 ? 0.5 : -0.5 }); hit(at(b, i), 0.03, i % 4 ? 0.07 : 0.12, 'bandpass', 5200); if (i % 8 === 6) hit(at(b, i), 0.1, 0.22, 'bandpass', 900); } } });
+  }, id === 'menu' ? 0.7 : 0.55);
+  const tight = await layer(({ note, hit, P25 }) => { for (let b = 0; b < bars; b++) { const ch = S.chords[b % S.chords.length]; for (let i = 0; i < 16; i++) { note(at(b, i), freq(ch + S.arp[i % 4], i % 8 > 3 ? 3 : 2), step * 0.7, 0.07, P25, { hold: 0.3, pan: i & 1 ? 0.5 : -0.5 }); hit(at(b, i), 0.03, i % 4 ? 0.07 : 0.12, 'bandpass', 5200); if (i % 8 === 6) hit(at(b, i), 0.1, 0.22, 'bandpass', 900); } } }, 2.4);
   return [band, tight];
 }

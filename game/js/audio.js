@@ -17,7 +17,7 @@ export class Sound {
     this.make(); this.ready = true; if (this.wantSong) this.song(this.wantSong);
   }
   decode(f) { this.ctx.decodeAudioData(this.raw[f].slice(0)).then((b) => { this.buf[f] = b; }).catch(() => {}); }
-  volume() { if (!this.ctx) return; this.sfx.gain.value = this.opt.sfx ** 1.4; this.music.gain.value = this.opt.music ** 1.4 * 0.62; }
+  volume() { if (!this.ctx) return; this.sfx.gain.value = this.opt.sfx ** 1.4; this.music.gain.value = this.opt.music ** 1.4 * 1.15; }
   sleep(on) { if (!this.ctx) return; if (on) this.ctx.suspend(); else this.ctx.resume(); }
   buffer(sec, fn) { const n = Math.floor(sec * SR), b = this.ctx.createBuffer(1, n, SR), d = b.getChannelData(0); fn(d, n); return b; }
   make() {
@@ -55,11 +55,13 @@ export class Sound {
     L.o.forEach((o, i) => { const n = near[i]; if (!n) return set(o.g.gain, 0, 0.1); set(o.g.gain, 0.2 / (1 + (n.dist / 7) ** 2), 0.06); set(o.s.playbackRate, (0.75 + n.v / 64 * 1.3) * (1 - n.rel * 0.0028), 0.08); set(o.f.frequency, 700 + 1500 / (1 + n.dist / 12)); if (o.p) set(o.p.pan, n.pan, 0.06); });
   }
 
+  render(id) { return this.songs[id] || (this.songs[id] = renderSong(id)); }
+  // Write the songs ahead of time, one after the other and never during a race, so that none starts late or costs a frame
+  async prepare(ids, idle) { for (const id of ids) { while (!idle()) await new Promise((r) => setTimeout(r, 500)); await this.render(id); } }
   // Music in two layers that run together: the second comes in when the gate is near or the place is in danger
   async song(id) {
-    this.wantSong = id; if (!this.ready || this.playing === id) return; this.stopSong(0.4); this.playing = id; const S = this.songs[id] || (this.songs[id] = await renderSong(id)); if (this.playing !== id || !S) return;
+    this.wantSong = id; if (!this.ready || this.playing === id) return; this.stopSong(0.4); this.playing = id; const S = await this.render(id); if (this.playing !== id || !S) return;
     const x = this.ctx, t = x.currentTime + 0.05; this.tracks = S.map((b, i) => { const s = x.createBufferSource(), g = x.createGain(); s.buffer = b; s.loop = true; g.gain.value = i ? 0 : 1; s.connect(g); g.connect(this.music); s.start(t); return { s, g }; });
-    const keep = Object.keys(this.songs); if (keep.length > 2) for (const k of keep) if (k !== id) { delete this.songs[k]; break; }
   }
   stopSong(fade = 0.3) { if (this.tracks) for (const q of this.tracks) { const t = this.ctx.currentTime; q.g.gain.cancelScheduledValues(t); q.g.gain.setTargetAtTime(0, t, fade / 3); q.s.stop(t + fade * 2); } this.tracks = null; this.playing = null; }
   heat(v) { if (this.tracks && this.tracks[1]) this.tracks[1].g.gain.setTargetAtTime(v, this.ctx.currentTime, 0.4); }

@@ -17,7 +17,7 @@ export const T = {
   draftNear: 3, draftFar: 26, draftSide: 1.7, draftTop: 0.075, draftFill: 9,
   cell: 20, nearMiss: 7, smash: 16, trick: 12, trickTime: 0.36,
   rough: 0.6, dirt: 0.95, dirtGrip: 0.86,
-  spin: 1.05, spinSafe: 2.2,
+  spin: 1.05, spinSafe: 5,
 };
 
 // ---------------------------------------------------------------- vehicles
@@ -53,9 +53,9 @@ export const PARTS = [
 ];
 
 export const CLASSES = [
-  { id: 0, name: 'Rookie', pace: 0.91, smart: 0.35, rage: 0.08, text: 'Rivals leave gaps' },
+  { id: 0, name: 'Rookie', pace: 0.93, smart: 0.35, rage: 0.08, text: 'Rivals leave gaps' },
   { id: 1, name: 'Pro', pace: 0.95, smart: 0.65, rage: 0.22, text: 'Rivals fight for the gate' },
-  { id: 2, name: 'Ace', pace: 0.98, smart: 0.92, rage: 0.42, text: 'Rivals ram, draft and cut corners' },
+  { id: 2, name: 'Ace', pace: 0.968, smart: 0.88, rage: 0.42, text: 'Rivals ram and cut' },
 ];
 
 // ---------------------------------------------------------------- road phrases

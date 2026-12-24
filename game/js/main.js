@@ -136,9 +136,9 @@ function trails(dt) {
   fxT += dt; if (fxT < 1 / 40) return; fxT = 0; const snow = (l) => track.legs[l].B.slippery;
   for (const c of race.cars) {
     if (c.hidden || Math.abs(c.rx - cam.x) > 70 || Math.abs(c.rz - cam.z) > 70 || c.v < 6) continue; const sy = Math.sin(c.h), cy = Math.cos(c.h), vx = Math.sin(c.o.h - c.th) * c.v, vz = Math.cos(c.o.h - c.th) * c.v, wheel = (side) => [c.rx - sy * 1.5 - cy * side * 0.95, c.ry + 0.2, c.rz - cy * 1.5 + sy * side * 0.95], leg = c.path.leg[clamp(Math.round(c.s / DS), 0, c.path.n - 1)], g = R.pals[leg].land;
-    if (c.burning || c.kickT > 0) for (const side of [-0.45, 0.45]) { const p = [c.rx - sy * 2.2 - cy * side, c.ry + 0.55, c.rz - cy * 2.2 + sy * side]; R.puff(p[0], p[1], p[2], vx * 0.72, 0.4, vz * 0.72, c.burning ? 0.3 : 0.2, 0.13, c.burning ? (Math.random() < 0.5 ? [255, 236, 170] : [70, 200, 225]) : [255, 170, 70], { glow: 1 }); }
+    if (c.burning || c.kickT > 0) for (const side of [-0.45, 0.45]) { const p = [c.rx - sy * 2.2 - cy * side, c.ry + 0.55, c.rz - cy * 2.2 + sy * side]; R.puff(p[0], p[1], p[2], vx * 0.72, 0.4, vz * 0.72, c.burning ? 0.2 : 0.14, 0.13, c.burning ? (Math.random() < 0.5 ? [255, 236, 170] : [70, 200, 225]) : [255, 170, 70], { glow: 1 }); }
     if (!c.air && (c.drift || c.spinT > 0)) { const n = race.tier(c), q = wheel(c.drift || 1); R.puff(q[0], q[1], q[2], vx * 0.3 + (Math.random() - 0.5) * 3, 1 + Math.random(), vz * 0.3 + (Math.random() - 0.5) * 3, 0.22, 0.4, snow(leg) ? [240, 246, 250] : [214, 206, 200], { grow: 1.25 }); if (n) for (const e of [-1, 1]) { const w = wheel(e); R.puff(w[0], w[1], w[2], vx * 0.55 + (Math.random() - 0.5) * 9, 2 + Math.random() * 4, vz * 0.55 + (Math.random() - 0.5) * 9, 0.1 + n * 0.015, 0.24, TIERC[n], { fall: 20, glow: 1 }); } }
-    if (!c.air && (c.rough || c.path.kind === 'dirt' || (snow(leg) && Math.random() < 0.4))) { const q = wheel(Math.random() < 0.5 ? 1 : -1); R.puff(q[0], q[1], q[2], vx * 0.35 + (Math.random() - 0.5) * 4, 2 + Math.random() * 3, vz * 0.35 + (Math.random() - 0.5) * 4, 0.24, 0.45, g.map((v) => v * 235), { grow: 1.1, fall: 6 }); }
+    if (!c.air && (c.rough || c.path.kind === 'dirt' || (snow(leg) && Math.random() < 0.4))) { const q = wheel(Math.random() < 0.5 ? 1 : -1); R.puff(q[0], q[1], q[2], vx * 0.35 + (Math.random() - 0.5) * 4, 2 + Math.random() * 3, vz * 0.35 + (Math.random() - 0.5) * 4, 0.18, 0.4, g.map((v) => v * 235), { grow: 0.7, fall: 6 }); }
   }
 }
 
@@ -156,7 +156,8 @@ function camera(dt, a) {
   if (lead && cam.shot === 1) { back = 11; up = 2.1; yaw += Math.sin(cam.t * 0.35 + 1) * 1.1 + 2.5; pitch = -0.05; } else if (lead && cam.shot === 2) { back = 13; up = 7.5; pitch = -0.32; yaw += Math.sin(cam.t * 0.2) * 0.5; } else if (lead) { back = 8.5; up = 2.6; yaw += Math.sin(cam.t * 0.3) * 0.35; }
   if (look) { yaw += Math.PI; pitch = -0.12 + cam.slope * 0.3; back = 6.4; }
   if (!lead && !me.alive) { cam.end = (cam.end || 0) + dt; back = 7.5 + Math.min(3, cam.end * 1.4); up = 3 + Math.min(1.6, cam.end * 0.8); } else cam.end = 0;
-  if (!lead && race.over && race.winner === me) { yaw += Math.PI + Math.sin(performance.now() / 2600) * 0.5; back = 8; up = 2.4; pitch = -0.06; }
+  if (ended < 0) { cam.res = Math.min(1, (cam.res || 0) + dt * 3); pitch -= 0.44 * cam.res; up += 2.2 * cam.res; back += 4 * cam.res; } else cam.res = 0;
+  if (!lead && race.over && race.winner === me) { yaw += Math.PI + Math.sin(performance.now() / 2600) * 0.5; back = 8 + cam.res * 4; up = 2.4 + cam.res * 3; pitch = -0.06 - cam.res * 0.48; }
   C.yaw = yaw; C.x = x - Math.sin(yaw) * back + jx - Math.cos(cam.yaw) * cam.side; C.z = z - Math.cos(yaw) * back + Math.sin(cam.yaw) * cam.side; C.y = cam.y + up + jy; C.pitch = pitch; C.roll = cam.roll; C.fov = lead ? 1.05 : cam.fov;
   // On the title the page covers the left: aim so that the race sits on the right
   if (screen === 'title') C.yaw += 0.3;
@@ -217,6 +218,7 @@ async function boot() {
   const [models, bin] = await Promise.all([fetch('assets/models.json').then((r) => r.json()), fetch('assets/models.bin').then((r) => r.arrayBuffer()), document.fonts.load('40px Racing'), document.fonts.load('20px BarlowB'), document.fonts.load('20px Barlow')]);
   R = new Renderer($('#view'), models, bin); hud = new Hud(R); In.bindTouch($('#touch')); R.resize(opt.sharp); hud.bake();
   if (TEST) { useTour(TOURS[0]); race = new Race({ tour, seed: 1, level: 0, human: false, track }); show('title'); ui.innerHTML = UI.title(save); map(TOURS[0]); for (const t of [...TOURS, daily]) map(t); } else { home(); let i = 0; const more = () => { const t = [...TOURS, daily][i++]; if (t) { map(t); setTimeout(more, 60); } else if (screen === 'setup') drawSetup(); }; setTimeout(more, 250); }
+  const want = new Set(['menu', ...[...TOURS, daily].sort((a, b) => (b.id === save.d.tour) - (a.id === save.d.tour)).flatMap((t) => t.legs.map((l) => songOf(l[0], PALETTES[l[1]].night)))]); if (!TEST) sound.prepare(want, () => screen !== 'race' || paused);
   $('#boot').remove(); requestAnimationFrame(frame); document.body.dataset.ready = '1';
 }
 void T; void place;
