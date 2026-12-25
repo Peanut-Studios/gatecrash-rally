@@ -234,5 +234,6 @@ export function buildWorld(track, seed = 7) {
   const inst = {}; for (const [name, list] of plants) { list.sort((a, b) => a.s - b.s); const f = new Float32Array(list.length * 8), ss = new Float32Array(list.length); list.forEach((p, i) => { f.set([p.x, p.y, p.z, p.yaw, p.tint[0] / 255, p.tint[1] / 255, p.tint[2] / 255, p.scale], i * 8); ss[i] = p.s; }); inst[name] = { f, s: ss, n: list.length }; }
   // The far ground under everything: the lowest road ahead, or the sea.
   const floor = new Float32Array(P.n); for (let i = 0; i < P.n; i++) { const leg = P.leg[i]; if (seaAt[leg] > -1e8) { floor[i] = seaAt[leg] - 0.3; continue; } let lo = 1e9; for (let q = i - 40; q < i + 260; q += 10) lo = Math.min(lo, P.y[clamp(q, 0, P.n - 1)]); floor[i] = lo - 14; }
-  return { solid: solid.bake(), inst, signs: signs.sort((a, b) => a.s - b.s), floor, seaAt, seaSide };
+  const groundY = (x, z) => { const h = heightAt(x, z); return h ? h.y : null; }, waterY = (x, z) => { const c = cells.get(key(Math.round(x / G), Math.round(z / G))); return c && c.wet !== null && c.wet > -1e8 ? c.wet : null; };
+  return { groundY, waterY, solid: solid.bake(), inst, signs: signs.sort((a, b) => a.s - b.s), floor, seaAt, seaSide };
 }

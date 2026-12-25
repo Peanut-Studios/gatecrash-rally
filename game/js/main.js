@@ -22,7 +22,7 @@ const daily = (() => { const d = day(); let n = [...d].reduce((a, c) => (a * 31 
 const tourBy = (id) => (id === 'daily' ? daily : TOURS.find((t) => t.id === id)) || TOURS[0];
 const maps = {}, MAPC = { coast: '#4aa3c7', farm: '#d9a32c', town: '#c96f3a', canyon: '#c23b2a', forest: '#5f8f3f', snow: '#9db7cc', harbour: '#2d4f7c', city: '#7a4bb0' };
 const map = (t) => { if (!maps[t.id]) maps[t.id] = UI.mapOf(buildTrack(t), t.legs.map((l) => MAPC[l[0]])); };
-const TIPS = ['Gold signs mark short cuts. Shorter, rougher.', 'Sit right behind a car and it pulls you along.', 'Save some nitro for the last 300 metres before a gate.', 'A car that is burning nitro can spin you. Move over, or burn too.', 'Hold the slide until the sparks turn red.', 'Heavy cars win every shoving match.', 'Damage lasts until the next gate. Get through and your car is whole again.', 'Every rival you wreck is one fewer in front of the gate.', 'Spinning? Steer the other way to catch it.', 'Press Space in the air for a trick.', `Coming through the first gate ${nth(SLOTS[0])} is as good as coming through first.`];
+const TIPS = ['Gold signs mark short cuts. Shorter, rougher.', 'Sit right behind a car and it pulls you along.', 'Save some nitro for the last 300 metres before a gate.', 'A car that is burning nitro can spin you. Move over, or burn too.', 'Hold the slide until the sparks turn red.', 'Heavy cars win every shoving match.', 'Swerve into a car near the edge and it goes off the road.', 'Damage lasts until the next gate. Get through and your car is whole again.', 'Every rival you wreck is one fewer in front of the gate.', 'Spinning? Steer the other way to catch it.', 'Press Space in the air for a trick.', `Coming through the first gate ${nth(SLOTS[0])} is as good as coming through first.`];
 
 // ---------------------------------------------------------------- screens
 function show(name) { screen = name; document.body.dataset.screen = name; box = ''; dirty = true; ui.innerHTML = ''; In.clear(); $('#touch').hidden = !(name === 'race' && In.touch.on); }
@@ -35,13 +35,14 @@ function portrait() {
   const c = CARS.find((q) => q.id === save.view) || CARS[0], el = $('#portrait'); if (!el) return; const img = R.portrait(c.id, c.paint, c.stripe, 300, 220); el.getContext('2d').putImageData(img, 0, 0);
 }
 // Behind the title: a race of eight-year-olds' dreams, driven by nobody
-function attract() { if (TEST && !attract.on) return; const t = attract.t || (attract.t = TOURS[0]); useTour(t); race = new Race({ tour: t, seed: 1 + Math.floor(Math.random() * 1e6), level: 1, human: false, skill: 0.9, track }); for (let i = 0; i < 1500; i++) { race.step(); race.events.length = 0; } acc = 0; ended = 0; cam.fresh = true; hud.reset(); }
+function attract() { if (TEST && !attract.on) return; const t = attract.t || (attract.t = TOURS[0]); useTour(t); race = landed(new Race({ tour: t, seed: 1 + Math.floor(Math.random() * 1e6), level: 1, human: false, skill: 0.9, track })); for (let i = 0; i < 1500; i++) { race.step(); race.events.length = 0; } acc = 0; ended = 0; cam.fresh = true; hud.reset(); }
+const landed = (r) => { r.ground = R.world.groundY; r.water = R.world.waterY; return r; }; // where cars that leave the road come down
 function useTour(t) { R.bits = []; if (track && tour === t) return; tour = t; track = buildTrack(t); R.load(track); }
 
 const tick = () => new Promise((r) => { requestAnimationFrame(() => setTimeout(r, 0)); });
 async function start(seed = 0) {
   const t = tourBy(save.d.tour), fresh = !(track && tour === t); before = save.d.gates; screen = 'load'; ui.innerHTML = UI.loading(t, TIPS[Math.floor(Math.random() * TIPS.length)]); if (fresh) await tick(); if (screen !== 'load') return;
-  sound.stopSong(0.2); song = ''; useTour(t); race = new Race({ tour: t, seed: seed || 1 + Math.floor(Math.random() * 1e9), level: save.d.level, car: save.d.car, human: true, track });
+  sound.stopSong(0.2); song = ''; useTour(t); race = landed(new Race({ tour: t, seed: seed || 1 + Math.floor(Math.random() * 1e9), level: save.d.level, car: save.d.car, human: true, track }));
   acc = 0; ended = 0; slow = 1; slowT = 0; shake = 0; paused = false; cam.fresh = true; hud.reset(); hud.lastRank = race.player.rank; show('race'); teach.reset(); if (fresh) { R.frame(race, race.player.s, 1, 0); await tick(); } last = 0;
 }
 function finish() { ended = -1; const me = race.player; save.finish(tour.id, save.d.level, me.rank, me.gate, daily.day); In.clear(); $('#touch').hidden = true; document.body.dataset.screen = 'result'; ui.innerHTML = UI.result(save, race, tour, before); focus('.btn.go'); }
@@ -115,6 +116,10 @@ function events() {
       case 'scrape': spark(c, 2, e.side); S('tick0', 0.25, 0.8 + Math.random() * 0.4); break;
       case 'crash': S('metal1', 0.9, 0.85); S('boom', 0.5); if (e.me) shake = Math.max(shake, 0.7); spark(c, 12); break;
       case 'crate': S('wood0', e.r > 1 ? 0.8 : 0.35, e.r > 1 ? 1 : 1.5); for (let i = 0; i < (e.r > 1 ? 9 : 3); i++) R.puff(e.x, e.y + 1, e.z, (Math.random() - 0.5) * 14, 4 + Math.random() * 7, (Math.random() - 0.5) * 14, 0.22, 0.7, e.r > 1 ? [186, 128, 74] : [240, 110, 34], { fall: 24 }); break;
+      case 'over': S('metal0', 1, 0.8); S('boom', 0.7, 0.9); dust(c, 16); spark(c, 12, e.side); if (D < 200 && !e.me) hud.feed.push({ text: e.by === me.i ? `You knocked ${c.name} off the road` : e.by >= 0 ? `${race.cars[e.by].name} knocked ${c.name} off the road` : `${c.name} went off the road`, t: 0, life: 4, c: e.by === me.i ? HC.GOLD : undefined });
+        if (e.by === me.i) { shake = Math.max(shake, 0.5); hud.say(c.name.toUpperCase() + ' IS OFF THE ROAD', { slot: 1, style: 'mid', c: HC.GOLD, life: 1.5 }); sound.play('kick', 0.8); } if (e.me) { shake = 1; hud.say('OFF THE ROAD', { slot: 1, style: 'mid', c: HC.RED, life: 1.6 }); sound.play('out', 0.5, 1.2); } break;
+      case 'splash': S('boom', 0.8, 1.5); for (let i = 0; i < 26; i++) R.puff(e.x + (Math.random() - 0.5) * 3, e.y + 0.3, e.z + (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 9, 6 + Math.random() * 10, (Math.random() - 0.5) * 9, 0.4, 0.9, [226, 242, 246], { fall: 20 }); break;
+      case 'back': if (e.me) cam.fresh = true; break;
       case 'ditch': S('boom', 0.8, 0.8); if (e.me) hud.say('INTO THE DITCH', { slot: 1, style: 'mid', c: HC.RED, life: 1.2 }); dust(c, 14); break;
       case 'part': if (e.me) { const p = PARTS.find((q) => q.id === e.part); sound.play('part', 0.7); hud.say(p.name.toUpperCase(), { sub: p.text, life: 1.5, style: 'mid', slot: 1 }); } break;
       case 'fork': if (e.me) hud.say('SHORT CUT', { slot: 1, style: 'mid', c: HC.GOLD, life: 0.9 }); break;
@@ -169,7 +174,7 @@ function trails(dt) {
   for (const c of race.cars) {
     if (c.hidden || Math.abs(c.rx - cam.x) > 70 || Math.abs(c.rz - cam.z) > 70) continue; if (c.dmg > 45) smoke(c); if (c.v < 6) continue; const sy = Math.sin(c.h), cy = Math.cos(c.h), vx = Math.sin(c.o.h - c.th) * c.v, vz = Math.cos(c.o.h - c.th) * c.v, wheel = (side) => [c.rx - sy * 1.5 - cy * side * 0.95, c.ry + 0.2, c.rz - cy * 1.5 + sy * side * 0.95], leg = c.path.leg[clamp(Math.round(c.s / DS), 0, c.path.n - 1)], g = R.pals[leg].land;
     if (c.burning || c.kickT > 0) for (const q of R.models['war_' + c.def.id].pipes) { const p = [c.rx + (sy * q[2] + cy * q[0]) * 1.08, c.ry + q[1] * 1.08, c.rz + (cy * q[2] - sy * q[0]) * 1.08]; R.puff(p[0], p[1], p[2], vx * 0.72, 0.4, vz * 0.72, c.burning ? 0.2 : 0.14, 0.13, c.burning ? (Math.random() < 0.5 ? [255, 236, 170] : [70, 200, 225]) : [255, 170, 70], { glow: 1 }); }
-    if (!c.air && (c.drift || c.spinT > 0)) { const n = race.tier(c), q = wheel(c.drift || 1); R.puff(q[0], q[1], q[2], vx * 0.3 + (Math.random() - 0.5) * 3, 1 + Math.random(), vz * 0.3 + (Math.random() - 0.5) * 3, 0.22, 0.4, snow(leg) ? [240, 246, 250] : [214, 206, 200], { grow: 1.25 }); if (n) for (const e of [-1, 1]) { const w = wheel(e); R.puff(w[0], w[1], w[2], vx * 0.55 + (Math.random() - 0.5) * 9, 2 + Math.random() * 4, vz * 0.55 + (Math.random() - 0.5) * 9, 0.1 + n * 0.015, 0.24, TIERC[n], { fall: 20, glow: 1 }); } }
+    if (!c.air && (c.drift || c.spinT > 0 || c.loose > 0.05)) { const n = race.tier(c), q = wheel(c.drift || 1); R.puff(q[0], q[1], q[2], vx * 0.3 + (Math.random() - 0.5) * 3, 1 + Math.random(), vz * 0.3 + (Math.random() - 0.5) * 3, 0.22, 0.4, snow(leg) ? [240, 246, 250] : [214, 206, 200], { grow: 1.25 }); if (n) for (const e of [-1, 1]) { const w = wheel(e); R.puff(w[0], w[1], w[2], vx * 0.55 + (Math.random() - 0.5) * 9, 2 + Math.random() * 4, vz * 0.55 + (Math.random() - 0.5) * 9, 0.1 + n * 0.015, 0.24, TIERC[n], { fall: 20, glow: 1 }); } }
     if (!c.air && (c.rough || c.path.kind === 'dirt' || (snow(leg) && Math.random() < 0.4))) { const q = wheel(Math.random() < 0.5 ? 1 : -1); R.puff(q[0], q[1], q[2], vx * 0.35 + (Math.random() - 0.5) * 4, 2 + Math.random() * 3, vz * 0.35 + (Math.random() - 0.5) * 4, 0.18, 0.4, g.map((v) => v * 235), { grow: 0.7, fall: 6 }); }
   }
 }
@@ -194,7 +199,7 @@ function camera(dt, a) {
   C.yaw = yaw; C.x = x - Math.sin(yaw) * back + jx - Math.cos(cam.yaw) * cam.side; C.z = z - Math.cos(yaw) * back + Math.sin(cam.yaw) * cam.side; C.y = cam.y + up + jy; C.pitch = pitch; C.roll = cam.roll; C.fov = lead ? 1.05 : cam.fov;
   // On the title the page covers the left: aim so that the race sits on the right
   if (screen === 'title') C.yaw += 0.3;
-  const sAt = clamp(c.path.kind ? sample(c.path, c.s, 'main') : c.s, 0, track.len); const back2 = clamp(c.s - (look ? -back : back), 0, c.path.len), ground = sample(c.path, back2, 'y'); if (C.y < ground + 1.5) C.y = ground + 1.5;
+  const sAt = clamp(c.path.kind ? sample(c.path, c.s, 'main') : c.s, 0, track.len); const back2 = clamp(c.s - (look ? -back : back), 0, c.path.len), ground = c.tum && c.tum.edge && race.ground ? Math.max(race.ground(C.x, C.z) ?? -1e9, race.water(C.x, C.z) ?? -1e9) : sample(c.path, back2, 'y'); if (C.y < ground + 1.5) C.y = ground + 1.5;
   cam.x = C.x; cam.z = C.z; cam.fresh = false; return sAt;
 }
 
@@ -251,7 +256,7 @@ function hear(me, D) {
 async function boot() {
   const [models, bin] = await Promise.all([fetch('assets/models.json').then((r) => r.json()), fetch('assets/models.bin').then((r) => r.arrayBuffer()), document.fonts.load('40px Racing'), document.fonts.load('20px BarlowB'), document.fonts.load('20px Barlow')]);
   R = new Renderer($('#view'), models, bin); hud = new Hud(R); In.bindTouch($('#touch')); R.resize(opt.sharp); hud.bake();
-  if (TEST) { useTour(TOURS[0]); race = new Race({ tour, seed: 1, level: 0, human: false, track }); show('title'); ui.innerHTML = UI.title(save); map(TOURS[0]); for (const t of [...TOURS, daily]) map(t); } else { home(); let i = 0; const more = () => { const t = [...TOURS, daily][i++]; if (t) { map(t); setTimeout(more, 60); } else if (screen === 'setup') drawSetup(); }; setTimeout(more, 250); }
+  if (TEST) { useTour(TOURS[0]); race = landed(new Race({ tour, seed: 1, level: 0, human: false, track })); show('title'); ui.innerHTML = UI.title(save); map(TOURS[0]); for (const t of [...TOURS, daily]) map(t); } else { home(); let i = 0; const more = () => { const t = [...TOURS, daily][i++]; if (t) { map(t); setTimeout(more, 60); } else if (screen === 'setup') drawSetup(); }; setTimeout(more, 250); }
   const want = new Set(['menu', ...[...TOURS, daily].sort((a, b) => (b.id === save.d.tour) - (a.id === save.d.tour)).flatMap((t) => t.legs.map((l) => songOf(l[0], PALETTES[l[1]].night)))]); if (!TEST) sound.prepare(want, () => screen !== 'race' || paused);
   $('#boot').remove(); requestAnimationFrame(frame); document.body.dataset.ready = '1';
 }
@@ -260,6 +265,6 @@ void T; void place;
 window.__pw = {
   get race() { return race; }, get track() { return track; }, get screen() { return screen; }, get R() { return R; }, get hud() { return hud; }, get ended() { return ended; }, save, stats, sound, act, cam, daily, start, info, Race, home,
   tick(dt = 1 / 60, forced = null) { paint(dt, true, forced); }, fast(steps) { for (let i = 0; i < steps; i++) { race.step(); race.events.length = 0; } cam.fresh = true; },
-  watch(id, o = {}) { const t = tourBy(id); useTour(t); race = new Race({ tour: t, seed: o.seed || 3, level: o.level ?? 1, human: false, skill: 1, track, car: o.car }); show('race'); ended = 0; hud.reset(); acc = 0; cam.fresh = true; },
+  watch(id, o = {}) { const t = tourBy(id); useTour(t); race = landed(new Race({ tour: t, seed: o.seed || 3, level: o.level ?? 1, human: false, skill: 1, track, car: o.car })); show('race'); ended = 0; hud.reset(); acc = 0; cam.fresh = true; },
 };
 boot().catch((e) => { console.error(e); const b = $('#boot'); if (b) b.innerHTML = `<b>Gatecrash Rally</b><span>${/WebGL/.test(e.message) ? 'This game needs WebGL 2, which this browser has turned off.' : 'Something went wrong while starting. Please reload the page.'}</span>`; });

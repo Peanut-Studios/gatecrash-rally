@@ -27,6 +27,7 @@ export const help = () => `<div class="veil"><div class="box"><h2>How to drive</
   <b><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></b><span>Drive. <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> work too.</span>
   <b><kbd>Space</kbd></b><span>Hold it in a bend to slide. The longer the slide, the harder the kick when you let go.</span>
   <b><kbd>Shift</kbd> or <kbd>E</kbd></b><span>Burn nitro. Hit a car from behind while burning and it spins.</span>
+  <b>Ramming</b><span>Swerve into a car's side. Do it hard near the edge and it goes off the road: that costs it time and damage, and fills your nitro.</span>
   <b>Damage</b><span>Every hard hit bends your car: slower, and it pulls to that side. At 100 it's a wreck and you're out. Each gate repairs it.</span>
   <b>Nitro</b><span>comes from slides, blue canisters, close calls, and sitting right behind another car.</span>
   <b><kbd>Space</kbd> in the air</b><span>A trick. Land it and you get a kick too.</span>
@@ -46,7 +47,7 @@ export function result(s, race, tour, before) {
   const why = won ? `${FIELD - 1} cars are parked somewhere behind you. ${tour.name} is yours.` : me.wrecked ? `${by && me.short > 60 ? `The gate was ${by} away. ` : ''}Damage lasts until you are through a gate: back off when your car starts to smoke.` : `You were ${by} short when it closed.${L.rough > 6 ? ` You spent ${Math.round(L.rough)} seconds on the grass.` : L.hits > 9 ? ` You hit ${L.hits} things on the way.` : L.slides < 4 * (g + 1) ? ' More slides mean more nitro.' : me.nitro > 45 ? ' You still had nitro in the tank.' : ''}`;
   return `<div id="result" class="${won ? 'won' : ''}"><div class="top"><div class="place">${nth(me.rank)}</div><div><h2>${head}</h2><p>${why}</p></div></div>
   <div class="gates">${SLOTS.map((n, i) => `<i class="${i < g ? 'ok' : i === g ? 'no' : ''}">${i === 5 ? 'Finish' : `Gate ${i + 1}`}</i>`).join('')}</div>
-  <div class="facts"><span><b>${L.slides}</b>${L.slides === 1 ? 'slide' : 'slides'}</span><span><b>${L.smash}</b>${L.smash === 1 ? 'rival' : 'rivals'} rammed</span><span><b>${L.wrecks}</b>${L.wrecks === 1 ? 'rival' : 'rivals'} wrecked</span><span><b>${L.near}</b>close ${L.near === 1 ? 'call' : 'calls'}</span><span><b>${L.cuts}</b>short ${L.cuts === 1 ? 'cut' : 'cuts'}</span><span><b>${Math.round(L.top * 4.1)}</b>km/h top speed</span></div>
+  <div class="facts"><span><b>${L.slides}</b>${L.slides === 1 ? 'slide' : 'slides'}</span><span><b>${L.smash}</b>${L.smash === 1 ? 'rival' : 'rivals'} rammed</span><span><b>${L.wrecks}</b>${L.wrecks === 1 ? 'rival' : 'rivals'} wrecked</span><span><b>${L.offs}</b>knocked off the road</span><span><b>${L.near}</b>close ${L.near === 1 ? 'call' : 'calls'}</span><span><b>${L.cuts}</b>short ${L.cuts === 1 ? 'cut' : 'cuts'}</span><span><b>${Math.round(L.top * 4.1)}</b>km/h top speed</span></div>
   ${fresh.length || road.length ? `<div class="unlock new">New: ${[...fresh.map((c) => c.name), ...road.map((t) => t.name)].join(', ')}</div>` : next ? `<div class="unlock"><span>${next.name}</span><i style="--v:${Math.round(100 * s.d.gates / next.need)}%"></i><span>${next.need - s.d.gates} more ${next.need - s.d.gates === 1 ? 'gate' : 'gates'}</span></div>` : ''}
   <div class="btns">${btn('again', 'Race again', 'go')}${btn('setup', 'Change road or car')}${btn('home', 'Title', 'small')}</div></div>`;
 }

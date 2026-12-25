@@ -18,10 +18,13 @@ export const T = {
   cell: 20, nearMiss: 7, smash: 16, trick: 12, trickTime: 0.36,
   rough: 0.6, dirt: 0.95, dirtGrip: 0.86,
   spinSafe: 5, spinKick: 11, align: 20, settle: 2.2, // a knocked car: how fast it can be turned, and how the tyres straighten it
-  shove: 15, burnMass: 1.35, burnArmour: 0.35,      // hits: the most a car is pushed sideways, and what nitro is worth
+  shove: 21, burnMass: 1.35, burnArmour: 0.35,      // hits: the most a car is pushed sideways, and what nitro is worth
   massPower: 0.5, drive: 1.35, veer: 0.35,          // how much weight matters (1 = all of it), what driving in nose first is worth, and how much of a shove turns the car's way
-  shock: 0.075, shockMost: 0.75,                    // seconds a rival needs to collect itself, per m/s of hit
-  dmg: 0.85, dmgFree: 2.4, dmgMost: 45, dmgRival: 0.95, // damage out of 100, from the change of speed (m/s) a hit gives
+  shock: 0.075, shockMost: 1.0,                    // seconds a rival needs to collect itself, per m/s of hit
+  loose: 3, looseTime: 0.1, looseMost: 1.4, skid: 0.95, skidGrass: 0.4, // a sideways hit over this (m/s) breaks the grip: for how long per m/s, and how slowly the slide then dies, on tarmac and on grass
+  slam: 1.35, slamRival: 0.35, slamFrom: 1, slamFull: 3.5,           // whoever leans in passes on this much more of a side hit, from and fully at (m/s), and for a rival that does not mean it
+  over: 4, overShove: 1.5, overRival: 2.2, offTime: 2.3, offDmg: 35, offFill: 35,   // knocked over the edge: how fast it takes and how much of that is the shove (m/s), how much more between two rivals, how long the car is gone, what it costs, what it earns
+  dmg: 0.74, dmgFree: 2.4, dmgMost: 45, dmgRival: 0.9, dmgCalm: 0.85, // damage out of 100, from the change of speed (m/s) a hit gives
   worn: 0.09, pull: 0.16, wreckFill: 35,            // at full damage: lost top speed, and how hard it pulls to one side
 };
 
