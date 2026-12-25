@@ -55,16 +55,20 @@ export class Tumble {
     const j = -(1 + (vn < -2.5 ? bounce : 0)) * vn / kOf(nx, ny, nz); let tx = vx - vn * nx, ty = vy - vn * ny, tz = vz - vn * nz; const l = Math.hypot(tx, ty, tz); let f = 0; if (l > 1e-4) { tx /= l; ty /= l; tz /= l; f = Math.min(rub * j, l / kOf(tx, ty, tz)); }
     const keep = this.still; this.push(rx, ry, rz, nx * j - tx * f, ny * j - ty * f, nz * j - tz * f); this.still = keep; if (-vn > this.hard) this.hard = -vn;
   }
-  // road: {y, h, lo, hi, stop}: ground height, which way the road goes, the walls, and a shutter ahead
+  // road: {y, h, lo, hi, stop}: ground height, which way the road goes, the walls, and a shutter ahead.
+  // Off the road also at(x, z), the height of the land, with x and z of the road's middle and its bend k.
   step(dt, road, gravity = 30) {
     this.P.set(this.R); this.t += dt; this.hard = 0; if (this.asleep) return; const S = Math.sin(road.h), C = Math.cos(road.h);
-    this.vy -= gravity * dt; this.s += (this.vx * S + this.vz * C) * dt; this.d += (-this.vx * C + this.vz * S) * dt; this.y += this.vy * dt;
+    this.vy -= gravity * dt; this.s += (this.vx * S + this.vz * C) * dt / (road.at ? Math.max(0.4, 1 - road.k * this.d) : 1); this.d += (-this.vx * C + this.vz * S) * dt; this.y += this.vy * dt;
     const q = this.q, [x, y, z, w] = q, a = this.wx * dt / 2, b = this.wy * dt / 2, c = this.wz * dt / 2; q[0] += a * w + b * z - c * y; q[1] += b * w + c * x - a * z; q[2] += c * w + a * y - b * x; q[3] -= a * x + b * y + c * z; const l = Math.hypot(...q); for (let i = 0; i < 4; i++) q[i] /= l; this.turn();
+    const land = road.at, X = land ? road.x - C * this.d : 0, Z = land ? road.z + S * this.d : 0; let nx = 0, ny = 1, nz = 0;
+    if (land) { const m = land(X, Z), a = land(X + 1, Z), b = land(X, Z + 1); if (m !== null && a !== null && b !== null) { nx = m - a; nz = m - b; const l = Math.hypot(nx, 1, nz); nx /= l; ny = 1 / l; nz /= l; } }
     const R = this.R; let low = 0, over = 0, past = 0, on = 0;
     for (let i = 0; i < 8; i++) {
       const ux = i & 1 ? this.hx : -this.hx, uy = i & 2 ? this.hy : -this.hy, uz = i & 4 ? this.hz : -this.hz, rx = R[0] * ux + R[3] * uy + R[6] * uz, ry = R[1] * ux + R[4] * uy + R[7] * uz, rz = R[2] * ux + R[5] * uy + R[8] * uz;
-      const g = this.y + ry - road.y; if (g < 0) { low = Math.min(low, g); on++; this.touch(rx, ry, rz, 0, 1, 0, 0.32, 0.55); }
-      if (ry + this.y - road.y > 3.2) continue; const d = this.d - rx * C + rz * S;
+      let floor = road.y; if (land) { const m = land(X + rx, Z + rz); if (m !== null) floor = m; }
+      const g = this.y + ry - floor; if (g < 0) { low = Math.min(low, g); on++; this.touch(rx, ry, rz, nx, ny, nz, 0.32, 0.55); }
+      if (!land && ry + this.y - road.y > 3.2) continue; const d = this.d - rx * C + rz * S;
       if (d > road.hi) { over = Math.max(over, d - road.hi); this.touch(rx, ry, rz, C, 0, -S, 0.3, 0.3); } else if (d < road.lo) { over = Math.min(over, d - road.lo); this.touch(rx, ry, rz, -C, 0, S, 0.3, 0.3); }
       if (road.stop !== undefined) { const e = this.s + rx * S + rz * C - road.stop; if (e > 0 && e < 9) { past = Math.max(past, e); this.touch(rx, ry, rz, -S, 0, -C, 0.25, 0.4); } }
     }

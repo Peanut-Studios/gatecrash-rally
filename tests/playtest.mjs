@@ -12,6 +12,7 @@ import { songOf } from '../game/js/music.js';
 const failures = [], check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failures.push(what); };
 const tracks = Object.fromEntries(TOURS.map((t) => [t.id, buildTrack(t)]));
 const models = JSON.parse(fs.readFileSync(new URL('../game/assets/models.json', import.meta.url)));
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const alone = (o = {}) => { const r = new Race({ tour: TOURS[0], seed: 1, track: tracks.coast, human: true, solo: true, ...o }); while (r.time < 0) r.step({ steer: 0, gas: 0 }); r.events.length = 0; return r; };
 const run = (r, sec, input) => { for (let i = 0; i < sec / STEP; i++) r.step(typeof input === 'function' ? input(r) : input); return r; };
 const GAS = { steer: 0, gas: 1, brake: 0, drift: false, nitro: false };
@@ -51,6 +52,10 @@ const pair = (o = {}, p = {}) => { const r = new Race({ tour: TOURS[0], seed: 1,
 { // a real rival, not a parked one: it steers back, and it must still give way as much as the player does
   const lean = (id, mine) => { const { r, a, b } = pair({ s: 200, d: 0, v: 55 }, { s: 200.5, d: mine ? 2.9 : -2.9, v: 55, th: mine ? 0 : 0.2 }); b.human = false; b.def = CARS.find((c) => c.id === id); const a0 = a.d, b0 = b.d; run(r, 0.7, { ...GAS, steer: mine ? 0.6 : 0 }); return mine ? b.d - b0 : a.d - a0; };
   const same = lean('hatchbackSports', true), truck = lean('garbageTruck', true), me = lean('hatchbackSports', false); check(same > 1 && truck > 0.5 && truck < same && me < same * 1.6, `lean on a rival and it moves over (${same.toFixed(1)} m, a garbage truck ${truck.toFixed(1)} m, and one leaning on you moves you ${me.toFixed(1)} m)`); }
+{ // slam a real rival near the edge: over it goes, takes damage, comes back; without the slam it never does
+  const P = tracks.coast.P; let n = 0, over = 0, alone = 0, back = 0, paid = 0; for (let i = 100; i < 800; i += 12) { const probe = new Race({ tour: TOURS[0], seed: i, track: tracks.coast, human: true }); let ok = true; for (let q = 0; q < 50; q++) if (Math.abs(P.k[i + q]) > 0.003 || !probe.open({ path: P, s: (i + q) * 3 })) ok = false; if (!ok) continue;
+    for (const slam of [true, false]) { const { r, a, b } = pair({ s: i * 3, d: P.wr[i] - 7, v: 57, y: P.y[i] }, { s: i * 3 + 1, d: P.wr[i] - 1.5, v: 57, y: P.y[i] }); a.gate = b.gate = P.leg[i]; r.gates.forEach((g, q) => { if (q < P.leg[i]) g.shut = 0; }); b.human = false; let gone = false; const nit = a.nitro; for (let t = 0; t < 600; t++) { r.step({ ...GAS, steer: slam && !gone ? clamp(((b.d - a.d) * 0.12 - a.th) * 5, -1, 1) : clamp((-a.th - a.d * 0.02) * 3, -1, 1) }); if (b.off > 0 && !gone) { gone = true; if (b.dmg >= T.offDmg && a.log.offs === 1 && a.nitro > nit + 20) paid++; } if (gone && b.alive && !(b.off > 0)) { back += Math.abs(b.d) < P.wr[i] + P.sr[i] && !b.tum ? 1 : 0; break; } } if (slam) { n++; over += gone; } else alone += gone; } }
+  check(n > 4 && over / n > 0.35 && alone === 0 && back === over && paid === over, `a hard swerve near the edge knocks a rival off the road (${over} of ${n}), it pays, and the rival comes back damaged`); }
 { const P = tracks.coast.P; let wide = 0; for (let i = 0; i < P.n; i++) wide += P.xw[i] > 1.5; check(P.xw[20] > 3 && wide / P.n > 0.2 && wide / P.n < 0.6 && tracks.coast.gates.every((g) => P.xw[Math.round(g.s / DS)] < 0.6), `the road is wider for ${Math.round(100 * wide / P.n)}% of the way, and never at a gate`); }
 { const r = run(alone(), 4, GAS), me = r.player; me.th = 0.6; run(r, 1.2, { ...GAS, steer: 0.3 }); const n = me.dmg; check(n > 3 && me.dent[1] > 0, `a wall bends the side that hits it (${n.toFixed(0)} damage)`);
   me.dmg = 90; me.dent.fill(0); me.nitro = 0; me.v = 55; run(r, 3, GAS); const slow = me.v; me.dmg = 0; run(r, 3, GAS); check(slow < me.v - 2, 'a badly damaged car is slower'); me.dmg = 60; me.dent.fill(0.5); me.s = r.gates[0].s - 5; run(r, 0.5, GAS); check(me.gate === 1 && me.dmg === 0 && me.dent.every((v) => v === 0), 'a gate repairs everything'); }
@@ -73,10 +78,10 @@ const race = (tour, seed, level, skill, habits = {}) => { const r = new Race({ t
 }
 // ---- whole races: roads can be finished, skill pays, luck does not decide
 const sum = {};
-for (const t of TOURS) for (const [level, skill] of [[0, 0.2], [0, 1], [2, 0.2], [2, 1]]) for (let seed = 1; seed <= 2; seed++) { const q = race(t, seed, level, skill), k = `${level}|${skill}`, s = sum[k] = sum[k] || { gates: 0, n: 0, wins: 0, time: 0, bad: 0 }; s.gates += q.r.player.gate + (q.r.player.rank === 1 ? 0 : 0); s.n++; s.wins += q.r.player.rank === 1; s.time += q.r.time; s.bad += q.nan || !q.r.over; }
+for (const t of TOURS) for (const [level, skill] of [[0, 0.2], [0, 1], [2, 0.2], [2, 1]]) for (let seed = 1; seed <= 3; seed++) { const q = race(t, seed, level, skill), k = `${level}|${skill}`, s = sum[k] = sum[k] || { gates: 0, n: 0, wins: 0, time: 0, bad: 0 }; s.gates += q.r.player.gate + (q.r.player.rank === 1 ? 0 : 0); s.n++; s.wins += q.r.player.rank === 1; s.time += q.r.time; s.bad += q.nan || !q.r.over; }
 for (const [k, s] of Object.entries(sum)) { const [l, sk] = k.split('|'); console.log(`     ${CLASSES[l].name.padEnd(7)}driver ${sk}: ${(s.gates / s.n).toFixed(1)} gates, ${s.wins} of ${s.n} won, ${(s.time / s.n).toFixed(0)} s`); }
 check(Object.values(sum).every((s) => s.bad === 0), 'every race ends, and nothing drives off to nowhere');
-check(sum['0|1'].wins >= 4, 'a good driver wins on Rookie');
+check(sum['0|1'].wins >= 6, 'a good driver wins on Rookie');
 check(sum['2|1'].gates > sum['2|0.2'].gates && sum['0|1'].gates >= sum['0|0.2'].gates, 'driving better gets you further');
 check(sum['2|1'].gates < sum['0|1'].gates, 'Ace is harder than Rookie');
 check(Object.values(sum).every((s) => s.time / s.n > 200 && s.time / s.n < 400), 'a race takes four to six minutes');
