@@ -10,7 +10,7 @@ const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 
 function makePath(n) {
   const p = { n, len: (n - 1) * DS };
-  for (const k of ['x', 'y', 'z', 'h', 'k', 'g', 'wl', 'wr', 'sl', 'sr', 'main']) p[k] = new Float32Array(n);
+  for (const k of ['x', 'y', 'z', 'h', 'k', 'g', 'wl', 'wr', 'sl', 'sr', 'main', 'xw']) p[k] = new Float32Array(n);
   p.leg = new Uint8Array(n); p.flag = new Uint8Array(n); // 1 tunnel, 2 bridge
   return p;
 }
@@ -23,7 +23,7 @@ export function buildTrack(tour) {
   let heading = 0, side = rng.next() < 0.5 ? 1 : -1;
   tour.legs.forEach(([biome, pal, list], li) => {
     const B = BIOMES[biome], from = seg.length;
-    const names = [li ? 'gate' : 'start', ...list.split(' '), 'gate'];
+    const names = [li ? 'gate' : 'start', ...list.split(' '), 'run'];
     for (const name of names) {
       const ph = PHRASES[name]; if (!ph) throw new Error('unknown phrase ' + name);
       const net = ph.p.reduce((a, q) => a + q[1], 0);
@@ -58,7 +58,9 @@ export function buildTrack(tour) {
     if (mk.ph.bridge) for (let i = mk.a + Math.round(L * mk.ph.bridge[0]); i < mk.a + L * mk.ph.bridge[1]; i++) { P.flag[i] |= 2; }
   }
   for (let i = 0; i < n; i++) if (P.flag[i]) sh[i] = 1.2;
-  w = blur(w, 8); sh = blur(sh, 5);
+  let xw = new Float32Array(n); for (const mk of marks) if (mk.ph.wide) { const L = mk.b - mk.a, [a, b, m] = mk.ph.wide; for (let i = mk.a + Math.round(L * a); i < mk.a + L * b; i++) if (!P.flag[i]) xw[i] = m; }
+  xw = blur(blur(xw, 7), 7); P.xw.set(xw);
+  w = blur(w, 8).map((v, i) => v + xw[i]); sh = blur(sh, 5);
   P.wl.set(w); P.wr.set(w); P.sl.set(sh); P.sr.set(sh);
 
   const track = { tour, P, legs, forks: [], ramps: [], cells: [], blocks: [], slicks: [], traffic: [], gates: [], parts: [], len: n * DS };

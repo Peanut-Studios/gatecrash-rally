@@ -1,11 +1,11 @@
 // The pages and boxes around the race. Each function returns HTML; main.js puts it on the page and handles the clicks.
-import { TOURS, CARS, CLASSES, SLOTS } from './data.js';
+import { TOURS, CARS, CLASSES, SLOTS, FIELD } from './data.js';
 import { nth } from './hud.js';
 
 const btn = (act, label, cls = '', v = '') => `<button class="btn ${cls}" data-act="${act}" data-v="${v}"><span>${label}</span></button>`;
 const stripes = '<div class="stripes"><i></i><i></i><i></i></div>';
 export const title = (s) => `<div id="title"><div class="band b"></div><div class="band"></div><div class="plate"></div><div class="in">
-  <h1>Gatecrash<span>Rally</span></h1><p>24 cars leave. Every gate shuts behind fewer. Get through six of them and it's yours.</p>
+  <h1>Gatecrash<span>Rally</span></h1><p>${FIELD} cars leave. Every gate shuts behind fewer. Get through six of them and it's yours.</p>
   <div class="menu">${btn('setup', 'Race', 'go')}${btn('help', 'How to drive', 'small')}${btn('settings', 'Settings', 'small')}</div>
   <div class="foot">${s.d.races ? `${s.d.gates} gates survived in ${s.d.races} ${s.d.races === 1 ? 'race' : 'races'}. ${s.d.wins} won.` : 'Arrow keys or WASD. Pads work too.'}</div></div></div>`;
 
@@ -43,7 +43,7 @@ export function result(s, race, tour, before) {
   const me = race.player, won = me.rank === 1, g = me.gate, L = me.log, next = CARS.find((c) => c.need > s.d.gates), fresh = CARS.filter((c) => c.need > before && c.need <= s.d.gates), road = TOURS.filter((t) => t.need > before && t.need <= s.d.gates);
   const by = me.short ? (me.short < 9 ? 'less than a car length or two' : `${Math.round(me.short)} m`) : '';
   const head = won ? 'You crashed the last gate' : me.wrecked ? (g === 0 ? 'Wrecked before the first gate' : `Wrecked on the way to ${g === 5 ? 'the last gate' : `gate ${g + 1}`}`) : g === 5 ? 'So close to the last gate' : g === 0 ? 'Shut out at the first gate' : `Shut out at gate ${g + 1}`;
-  const why = won ? `23 cars are parked somewhere behind you. ${tour.name} is yours.` : me.wrecked ? `${by && me.short > 60 ? `The gate was ${by} away. ` : ''}Damage lasts until you are through a gate: back off when your car starts to smoke.` : `You were ${by} short when it closed.${L.rough > 6 ? ` You spent ${Math.round(L.rough)} seconds on the grass.` : L.hits > 9 ? ` You hit ${L.hits} things on the way.` : L.slides < 4 * (g + 1) ? ' More slides mean more nitro.' : me.nitro > 45 ? ' You still had nitro in the tank.' : ''}`;
+  const why = won ? `${FIELD - 1} cars are parked somewhere behind you. ${tour.name} is yours.` : me.wrecked ? `${by && me.short > 60 ? `The gate was ${by} away. ` : ''}Damage lasts until you are through a gate: back off when your car starts to smoke.` : `You were ${by} short when it closed.${L.rough > 6 ? ` You spent ${Math.round(L.rough)} seconds on the grass.` : L.hits > 9 ? ` You hit ${L.hits} things on the way.` : L.slides < 4 * (g + 1) ? ' More slides mean more nitro.' : me.nitro > 45 ? ' You still had nitro in the tank.' : ''}`;
   return `<div id="result" class="${won ? 'won' : ''}"><div class="top"><div class="place">${nth(me.rank)}</div><div><h2>${head}</h2><p>${why}</p></div></div>
   <div class="gates">${SLOTS.map((n, i) => `<i class="${i < g ? 'ok' : i === g ? 'no' : ''}">${i === 5 ? 'Finish' : `Gate ${i + 1}`}</i>`).join('')}</div>
   <div class="facts"><span><b>${L.slides}</b>${L.slides === 1 ? 'slide' : 'slides'}</span><span><b>${L.smash}</b>${L.smash === 1 ? 'rival' : 'rivals'} rammed</span><span><b>${L.wrecks}</b>${L.wrecks === 1 ? 'rival' : 'rivals'} wrecked</span><span><b>${L.near}</b>close ${L.near === 1 ? 'call' : 'calls'}</span><span><b>${L.cuts}</b>short ${L.cuts === 1 ? 'cut' : 'cuts'}</span><span><b>${Math.round(L.top * 4.1)}</b>km/h top speed</span></div>

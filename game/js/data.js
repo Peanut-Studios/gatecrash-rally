@@ -1,8 +1,8 @@
 // All content and tuning. Pure data: no DOM, runs in Node.
 
 export const TITLE = 'Gatecrash Rally';
-export const FIELD = 24;                       // cars at the start
-export const SLOTS = [18, 13, 9, 6, 3, 1];     // how many each gate lets through
+export const FIELD = 36;                       // cars at the start
+export const SLOTS = [27, 19, 13, 8, 4, 1];    // how many each gate lets through
 export const STEP = 1 / 120;                   // rules step
 export const KMH = 4.1;                        // metres per second to the number on the dashboard
 
@@ -18,8 +18,10 @@ export const T = {
   cell: 20, nearMiss: 7, smash: 16, trick: 12, trickTime: 0.36,
   rough: 0.6, dirt: 0.95, dirtGrip: 0.86,
   spinSafe: 5, spinKick: 11, align: 20, settle: 2.2, // a knocked car: how fast it can be turned, and how the tyres straighten it
-  shove: 15, burnMass: 1.7, burnArmour: 0.35,       // hits: the most a car is pushed sideways, and what nitro is worth
-  dmg: 1.1, dmgFree: 2, dmgMost: 45, dmgRival: 0.95, // damage out of 100, from the change of speed (m/s) a hit gives
+  shove: 15, burnMass: 1.35, burnArmour: 0.35,      // hits: the most a car is pushed sideways, and what nitro is worth
+  massPower: 0.5, drive: 1.35, veer: 0.35,          // how much weight matters (1 = all of it), what driving in nose first is worth, and how much of a shove turns the car's way
+  shock: 0.075, shockMost: 0.75,                    // seconds a rival needs to collect itself, per m/s of hit
+  dmg: 0.85, dmgFree: 2.4, dmgMost: 45, dmgRival: 0.95, // damage out of 100, from the change of speed (m/s) a hit gives
   worn: 0.09, pull: 0.16, wreckFill: 35,            // at full damage: lost top speed, and how hard it pulls to one side
 };
 
@@ -42,7 +44,7 @@ export const CARS = [
 ];
 export const TRAFFIC = ['sedan', 'suvLuxury', 'truck', 'delivery', 'van', 'garbageTruck'];
 
-export const RIVALS = ['Dot', 'Marlowe', 'Big Ines', 'Tuck', 'Vera K', 'Otis', 'Pepper', 'Sable', 'Juno', 'Rook', 'Hattie', 'Moss', 'Cricket', 'Dario', 'Wren', 'Boone', 'Fig', 'Lottie', 'Gus', 'Zephyr', 'Nell', 'Ozzy', 'Priya', 'Cass', 'Bram', 'Tilda'];
+export const RIVALS = ['Dot', 'Marlowe', 'Big Ines', 'Tuck', 'Vera K', 'Otis', 'Pepper', 'Sable', 'Juno', 'Rook', 'Hattie', 'Moss', 'Cricket', 'Dario', 'Wren', 'Boone', 'Fig', 'Lottie', 'Gus', 'Zephyr', 'Nell', 'Ozzy', 'Priya', 'Cass', 'Bram', 'Tilda', 'Knox', 'Maude', 'Skeeter', 'Lulu', 'Rufus', 'Opal', 'Duke', 'Ivy', 'Chuck', 'Frankie', 'Mabel', 'Bea', 'Hank', 'Zola'];
 export const PAINTS = ['#e8472b', '#f3b62c', '#2f8f83', '#6d8f3a', '#2d4f7c', '#7a4bb0', '#f0ead8', '#3f9a62', '#ff7a1f', '#c96f8e', '#4aa3c7', '#8c5a3a', '#d9c23a', '#37353f', '#b03a5b', '#7fb069'];
 
 // ---------------------------------------------------------------- parts
@@ -67,14 +69,15 @@ export const CLASSES = [
 // The builder mirrors phrases by itself to keep the road heading the right way.
 // Extras: at = place in the phrase 0..1, d = place across the road -1..1.
 export const PHRASES = {
-  start: { p: [[230, 0, 0]] },
-  straight: { p: [[230, 0, 0]], x: [{ k: 'cells', at: 0.55, d: 0.55, n: 2 }] },
-  long: { p: [[400, 0, 0]], x: [{ k: 'cells', at: 0.35, d: -0.6, n: 2 }, { k: 'cells', at: 0.75, d: 0.6, n: 2 }] },
-  traffic: { p: [[420, 0, 0]], x: [{ k: 'traffic', at: 0.1, n: 5, gap: 75 }] },
-  sweep: { p: [[210, 62, 0], [60, 0, 0]], x: [{ k: 'cells', at: 0.45, d: 0.75, n: 2 }] },
-  bend: { p: [[40, 0, 0], [105, 72, 0], [70, 0, 0]] },
+  // wide: from, to, and how many metres more road on each side
+  start: { p: [[230, 0, 0]], wide: [0, 0.95, 4.5] },
+  straight: { p: [[230, 0, 0]], wide: [0.15, 0.85, 3.5], x: [{ k: 'cells', at: 0.55, d: 0.55, n: 2 }] },
+  long: { p: [[400, 0, 0]], wide: [0.1, 0.9, 4], x: [{ k: 'cells', at: 0.35, d: -0.6, n: 2 }, { k: 'cells', at: 0.75, d: 0.6, n: 2 }] },
+  traffic: { p: [[420, 0, 0]], wide: [0.08, 0.92, 3.5], x: [{ k: 'traffic', at: 0.1, n: 5, gap: 75 }] },
+  sweep: { p: [[210, 62, 0], [60, 0, 0]], wide: [0.12, 0.8, 2.5], x: [{ k: 'cells', at: 0.45, d: 0.75, n: 2 }] },
+  bend: { p: [[40, 0, 0], [105, 72, 0], [70, 0, 0]], wide: [0.2, 0.8, 2] },
   tight: { p: [[60, 0, 0], [82, 88, 0], [90, 0, 0]], x: [{ k: 'cells', at: 0.45, d: 0.8, n: 1 }] },
-  hairpin: { p: [[110, 0, 0], [100, 150, 0], [60, 0, 0], [125, -88, 0], [40, 0, 0]] },
+  hairpin: { p: [[110, 0, 0], [100, 150, 0], [60, 0, 0], [125, -88, 0], [40, 0, 0]], wide: [0.15, 0.6, 2.5] },
   hairpinUp: { p: [[90, 0, 6], [100, 150, 5], [60, 0, 5], [125, -88, 5], [40, 0, 0]] },
   hairpinDown: { p: [[90, 0, -6], [100, 150, -5], [60, 0, -5], [125, -88, -5], [40, 0, 0]] },
   ess: { p: [[95, 58, 0], [25, 0, 0], [95, -58, 0], [50, 0, 0]] },
@@ -93,9 +96,10 @@ export const PHRASES = {
   tunnel: { p: [[60, 0, 0], [240, 26, 0], [60, 0, 0]], tunnel: [0.16, 0.86] },
   bridge: { p: [[420, 0, 0]], bridge: [0.03, 0.97], x: [{ k: 'traffic', at: 0.15, n: 3, gap: 95 }] },
   bridgeBend: { p: [[120, 0, 6], [230, 48, 4], [120, 0, -10]], bridge: [0.04, 0.96] },
-  pinch: { p: [[60, 0, 0], [180, 0, 0], [60, 0, 0]], narrow: [0.25, 0.78, 5.5], x: [{ k: 'cells', at: 0.5, d: 0, n: 2 }] },
+  pinch: { p: [[60, 0, 0], [180, 0, 0], [60, 0, 0]], narrow: [0.25, 0.78, 6.2], x: [{ k: 'cells', at: 0.5, d: 0, n: 2 }] },
   slick: { p: [[60, 0, 0], [120, 40, 0], [120, -40, 0], [40, 0, 0]], x: [{ k: 'slick', at: 0.32, d: 0.45, len: 34, w: 4 }, { k: 'slick', at: 0.68, d: -0.45, len: 34, w: 4 }] },
   gate: { p: [[190, 0, 0]] },
+  run: { p: [[190, 0, 0]], wide: [0, 0.5, 3.5] }, // the last stretch to a gate: broad, then it closes in
 };
 
 // ---------------------------------------------------------------- places
