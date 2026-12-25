@@ -130,7 +130,7 @@ export function buildWorld(track, seed = 7) {
       strip(out, p, i, j, wl0 - 0.2, wl1 - 0.2, wl0 + 0.6, wl1 + 0.6, kerb, lift + 0.02); strip(out, p, i, j, wr0 - 0.6, wr1 - 0.6, wr0 + 0.2, wr1 + 0.2, kerb, lift + 0.02);
       strip(out, p, i, j, sl0, sl1, wl0 - 0.2, wl1 - 0.2, grass, lift - 0.06, lift - 0.02); strip(out, p, i, j, wr0 + 0.2, wr1 + 0.2, sr0, sr1, grass, lift - 0.02, lift - 0.06);
       const fall = deck ? 1.6 : 2.6; strip(out, p, i, j, sl0 - (deck ? 0 : 2.5), sl1 - (deck ? 0 : 2.5), sl0, sl1, mul(grass, 0.8), lift - fall, lift - 0.06); strip(out, p, i, j, sr0, sr1, sr0 + (deck ? 0 : 2.5), sr1 + (deck ? 0 : 2.5), mul(grass, 0.8), lift - 0.06, lift - fall);
-      if (!dirt && !band && L.B.w === p.wl[i] || (!pi && !band && Math.abs(p.wl[i] - L.B.w) < 1)) { const m = 0.14, off = L.B.w / 3; for (const q of L.B.w >= 9.4 ? [-off, off] : [0]) strip(out, p, i, j, q - m, q - m, q + m, q + m, pal.edge[0], lift + 0.025); }
+      if (!dirt && !band && L.B.w === p.wl[i] || (!pi && !band && Math.abs(p.wl[i] - p.xw[i] - L.B.w) < 1)) { const m = 0.14, off = L.B.w / 3, more = p.xw[i] > 1.4 ? [-L.B.w, L.B.w] : []; for (const q of L.B.w >= 9.4 ? [-off, off, ...more] : [0, ...more]) strip(out, p, i, j, q - m, q - m, q + m, q + m, pal.edge[0], lift + 0.025); }
       // Rails on bridges, in town and over drops; the same rail marks the edge of the pass.
       const rail = (d0, d1, up, tall, col) => quad(out, at(p, i, d0, up), at(p, j, d1, up), at(p, j, d1, up + tall), at(p, i, d0, up + tall), col);
       if (deck || (L.B.edge === 'rail' && !tube && !p.kind)) { const c = deck ? pal.edge[band] : mixC(pal.edge[0], pal.road, band ? 0.15 : 0.4); rail(sl0, sl1, 0.25, 0.55, c); rail(sr0, sr1, 0.25, 0.55, c); if (i % 8 === 0) for (const d of [sl0, sr0]) { const q = at(p, i, d); box(out, q[0], q[1] - 0.1, q[2], 0.16, 0.9, 0.16, p.h[i], mul(pal.road, 0.8)); } }
@@ -166,7 +166,7 @@ export function buildWorld(track, seed = 7) {
     // Lamps along the road where people live
     if (B.plants.some((q) => q[0] === 'lightPostModern')) for (let i = L.from + 6; i < L.to; i += 14) for (const side of [-1, 1]) { if (P.flag[i] & 1) continue; const w = side > 0 ? P.wr[i] + P.sr[i] : P.wl[i] + P.sl[i], q = at(P, i, side * (w + 0.5)); plant('lightPostModern', i * DS, q[0], q[1], q[2], P.h[i] - side * Math.PI / 2, 1.15, [255, 255, 255]); }
     // Arrow boards on the outside of the hard bends
-    for (let i = L.from + 4; i < L.to - 4; i += 5) { const k = P.k[i]; if (Math.abs(k) < 0.0125 || P.flag[i] & 1) continue; const out = -Math.sign(k), w = out > 0 ? P.wr[i] + P.sr[i] : P.wl[i] + P.sl[i]; if ((out > 0 ? P.wr[i] : P.wl[i]) > B.w + 1) continue; chevron(solid.at(i * DS), at(P, i, out * (w + 0.6)), P.h[i], Math.sign(k), pal.edge); }
+    for (let i = L.from + 4; i < L.to - 4; i += 5) { const k = P.k[i]; if (Math.abs(k) < 0.0125 || P.flag[i] & 1) continue; const out = -Math.sign(k), w = out > 0 ? P.wr[i] + P.sr[i] : P.wl[i] + P.sl[i]; if ((out > 0 ? P.wr[i] : P.wl[i]) - P.xw[i] > B.w + 1) continue; chevron(solid.at(i * DS), at(P, i, out * (w + 0.6)), P.h[i], Math.sign(k), pal.edge); }
   }
   // An arrow board: dark plate, two bright arrows pointing into the bend
   function chevron(out, q, h, dir, edge) {

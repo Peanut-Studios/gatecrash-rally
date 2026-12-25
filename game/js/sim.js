@@ -22,19 +22,19 @@ export class Race {
     this.gates = tr.gates.map((g) => ({ ...g, through: [], shut: -1 }));
     this.time = -3.4; this.leg = 0; this.events = []; this.over = false; this.tick = 0;
     const names = this.rng.pickDistinct(RIVALS, FIELD - 1), order = [];
-    const seat = 13; // the player starts in the middle of the pack
+    const seat = 17; // the player starts in the middle of the pack
     this.cars = [];
     for (let i = 0; i < FIELD; i++) {
-      const me = i === seat, def = me ? carDef(car) : this.rng.pick(CARS), row = Math.floor(i / 4), col = i % 4;
+      const me = i === seat, def = me ? carDef(car) : this.rng.pick(CARS), row = Math.floor(i / 5), col = i % 5;
       // Rivals from quickest to slowest, shuffled a little on the grid.
       const c = {
         i, me, human: me && human, name: me ? 'You' : names.pop(), def, paint: me ? def.paint : this.rng.pick(PAINTS), stripe: me ? def.stripe : this.rng.pick(['#fff1d6', '#2a2730', '#f3b62c', '#e8472b']), number: me ? 1 : 2 + i,
         mods: { motor: 0, tyres: 0, tank: 0, ram: 0, tow: 0, springs: 0 },
-        path: tr.P, s: 118 - row * 11 - (col % 2) * 4, d: (col - 1.5) * 4.2, th: 0, v: 0, y: 0, vy: 0, dv: 0, air: false, airT: 0, trick: 0, trickOk: false,
-        drift: 0, charge: 0, body: 0, steer: 0, kickT: 0, kickN: 0, nitro: 0, burning: false, draft: 0, spinT: 0, safeT: 0, om: 0, dmg: 0, dent: new Float32Array(8), wrecked: false, tum: null, lost: 0, shed: 0, hitBy: -1, hitT: -9, hurtT: -9, hurtN: 0, fallT: 0, rough: false, slick: false,
+        path: tr.P, s: 118 - row * 11.5 - (col % 2) * 4.5, d: (col - 2) * 4.6, th: 0, v: 0, y: 0, vy: 0, dv: 0, air: false, airT: 0, trick: 0, trickOk: false,
+        drift: 0, charge: 0, body: 0, steer: 0, kickT: 0, kickN: 0, nitro: 0, burning: false, draft: 0, spinT: 0, safeT: 0, om: 0, dmg: 0, dent: new Float32Array(8), wrecked: false, tum: null, lost: 0, shed: 0, hitBy: -1, hitT: -9, hurtT: -9, hurtN: 0, shock: 0, rock: 0, rockV: 0, nod: 0, nodV: 0, fallT: 0, rough: false, slick: false,
         in: { steer: 0, gas: 0, brake: 0, drift: false, nitro: false }, was: false, gasT: 0,
         alive: true, outT: -1, rank: i + 1, prog: 0, gate: 0, near: new Set(), hidden: false,
-        x: 0, z: 0, h: 0, px: 0, py: 0, pz: 0, ph: 0, pitch: 0, slip: 0, wheel: 0, part: '',
+        x: 0, z: 0, h: 0, px: 0, py: 0, pz: 0, ph: 0, pitch: 0, slip: 0, wheel: 0, part: '', hop: 0, towed: 0, tierWas: 0, lastFork: null, fork: null, bx: null, o: null, short: 0, late: 0, rx: undefined, ry: undefined, rz: undefined,
         ai: { skill: me ? skill : 0, lane: this.rng.next() * 2 - 1, t: this.rng.next(), fork: -1, cut: false, err: 0, rage: 0, seed: this.rng.next() },
         log: { rough: 0, hits: 0, smash: 0, slides: 0, burnt: 0, spins: 0, cuts: 0, cells: 0, near: 0, top: 0, wrecks: 0, hurt: 0, worst: 0 },
       };
@@ -99,7 +99,7 @@ export class Race {
     const k = p.k[i] + (p.k[i + 1] - p.k[i]) * u, g = p.g[i] + (p.g[i + 1] - p.g[i]) * u, yr = p.y[i] + (p.y[i + 1] - p.y[i]) * u;
     const wl = p.wl[i], wr = p.wr[i], sl = p.sl[i], sr = p.sr[i], snow = this.track.legs[p.leg[i]].B.slippery;
     c.kickT = Math.max(0, c.kickT - dt); c.safeT = Math.max(0, c.safeT - dt);
-    this.yawFree(c, dt);
+    this.yawFree(c, dt); c.shock = Math.max(0, c.shock - dt); c.rockV += (-190 * c.rock - 9 * c.rockV) * dt; c.rock += c.rockV * dt; c.nodV += (-190 * c.nod - 9 * c.nodV) * dt; c.nod += c.nodV * dt;
     const spin = c.spinT > 0, tough = c.def.perk;
 
     // Surface
@@ -282,10 +282,11 @@ export class Race {
         if (gap < 5.6 && Math.abs(dd) < 5.6 && Math.abs(a.y - b.y) < 1.7) { this.bump(a, b); if (!a.alive) break; }
       }
     }
-    for (const c of L) if (c.alive && c.fallT <= 0) { for (const o of L) if (c.alive && o.tum && !o.hidden) this.hitLoose(c, o.tum); if (c.alive) for (const t of this.traffic) if (c.alive && t.on && t.tum) this.hitLoose(c, t.tum); }
+    const loose = this.loose || (this.loose = []); loose.length = 0; for (const o of L) if (o.tum && !o.hidden) loose.push(o.tum); for (const t of this.traffic) if (t.on && t.tum) loose.push(t.tum);
+    if (loose.length) for (const c of L) if (c.fallT <= 0) for (const t of loose) if (c.alive) this.hitLoose(c, t);
     for (const c of L) if (c.alive) { const was = c.draft; c.draft = clamp(c.draft + (c.towed ? 1.7 : -1.3) * dt, 0, 1); if (c.towed && c.draft > 0.5) this.fill(c, T.draftFill * (1 + c.mods.tow * 0.3) * dt); if (was < 0.5 && c.draft >= 0.5) this.say('tow', c); }
   }
-  weight(c) { return c.def.mass * (1 + c.mods.ram * 0.3 + (c.def.perk === 'ram' ? 0.5 : 0)); }
+  weight(c) { return Math.pow(c.def.mass, T.massPower) * (1 + c.mods.ram * 0.3 + (c.def.perk === 'ram' ? 0.5 : 0)); }
 
   // ------------------------------------------------------------ crashes
   // A car as a flat box on the road. A burning car hits as if it were heavier.
@@ -295,31 +296,36 @@ export class Race {
     b.vs0 = b.vs; b.vd0 = b.vd; b.om0 = b.om; return b;
   }
   // Give a car what the hit did to it. Returns the change of speed it felt.
+  // Part of a shove turns the way the car is really going, so somebody has to steer to get it back; the rest scrubs off on the tyres.
   take(c, b, turn = 1) {
     const x = b.vs - b.vs0, y = b.vd - b.vd0, w = (b.om - b.om0) * turn * (c.burning ? 0.2 : c.safeT > 0 ? 0.3 : 1) * (c.def.perk === 'tough' ? 0.5 : 1) * Math.pow(0.75, c.mods.ram);
-    const v = c.v; c.v = Math.max(0, c.v + x * Math.cos(c.th)); c.dv = clamp(c.dv + y - (c.v - v) * Math.sin(c.th), -T.shove, T.shove); c.om = clamp(c.om + w, -T.spinKick, T.spinKick);
-    return Math.hypot(x, y);
+    const vs = b.vs, vd = b.vd, f = Math.hypot(x, y); c.th = clamp(c.th + T.veer * y / Math.max(c.v, 25), -0.7, 0.7); c.v = Math.max(0, vs / Math.cos(c.th)); c.dv = clamp(vd - c.v * Math.sin(c.th), -T.shove, T.shove); c.om = clamp(c.om + w, -T.spinKick, T.spinKick);
+    c.rockV = clamp(c.rockV + y * 0.55, -7, 7); c.nodV = clamp(c.nodV + x * 0.3, -5, 5); // the body rocks on its springs: only for the eye
+    if (f > 1) c.shock = Math.max(c.shock, Math.min(T.shockMost, f * T.shock)); // whoever drives it needs a moment
+    return f;
   }
   // Which of the eight sides of a car a point is on: 0 front, 2 right, 4 back, 6 left
   side(b, k) { const x = k.px - b.s, y = k.py - b.d, c = Math.cos(b.phi), s = Math.sin(b.phi); return Math.round(Math.atan2((y * c - x * s) / b.hw, (x * c + y * s) / b.hl) / (Math.PI / 4)) & 7; }
 
   bump(a, b) {
     const A = this.box(a), B = this.box(b), k = meet(A, B); if (!k) return;
+    // Whoever drives in with the nose hits with the engine behind it, the other one takes it side or tail on: the nose carries through.
+    const noseIn = (q) => { const z = this.side(q, k), c = Math.cos(q.phi), e = Math.sin(q.phi); return (z < 2 || z === 7) && ((q.vs - (q === A ? B : A).vs) * c + (q.vd - (q === A ? B : A).vd) * e) > 2; }, na = noseIn(A), nb = noseIn(B); if (na !== nb) { const q = na ? A : B; q.im /= T.drive; q.ii /= T.drive; }
     const wa = A.im / (A.im + B.im); a.s -= k.nx * k.deep * wa; a.d -= k.ny * k.deep * wa; b.s += k.nx * k.deep * (1 - wa); b.d += k.ny * k.deep * (1 - wa);
     const j = strike(A, B, k); if (!j) return;
-    const za = this.side(A, k), zb = this.side(B, k), fa = this.take(a, A), fb = this.take(b, B), key = a.i * 32 + b.i, hard = Math.max(fa, fb);
+    const za = this.side(A, k), zb = this.side(B, k), fa = this.take(a, A), fb = this.take(b, B), key = a.i * 64 + b.i, hard = Math.max(fa, fb);
     this.hitAt = this.hitAt || new Map(); const fresh = this.time - (this.hitAt.get(key) ?? -9) > 0.35; if (hard > 1.2) this.hitAt.set(key, this.time);
     if (hard > 1.2) { a.hitBy = b.i; b.hitBy = a.i; a.hitT = b.hitT = this.time; }
     if (fresh && hard > 1.2) this.say('bump', a.me ? a : b, { rel: hard * 1.6, b: a.me ? b.i : a.i });
     // Nitro into somebody's back end: that car goes round.
     const front = b.s > a.s ? b : a, rear = front === a ? b : a, ff = front === a ? fa : fb, zf = front === a ? za : zb;
-    if (rear.burning && !front.burning && front.safeT <= 0 && front.spinT <= 0 && ff > 2.5 && zf >= 3 && zf <= 5) this.spinOut(front, rear, front.d - rear.d);
+    if (rear.burning && !front.burning && front.safeT <= 0 && front.spinT <= 0 && ff > 3.5 && zf >= 3 && zf <= 5) this.spinOut(front, rear, front.d - rear.d, ff);
     const soft = a.me || b.me ? 1 : T.dmgRival; // rivals knock about all race long, mostly out of sight
     const nose = (z) => z < 2 || z === 7, take = (c, z, o, zo) => soft * (c.burning ? T.burnArmour : 1) * (nose(z) ? c.def.nose || 1 : 1) * (nose(zo) ? o.def.bite || 1 : 1);
     this.hurt(a, fa * take(a, za, b, zb), za, b); this.hurt(b, fb * take(b, zb, a, za), zb, a);
   }
-  spinOut(c, by, off) {
-    const turn = T.spinKick * (c.def.perk === 'tough' ? 0.6 : 1) * Math.pow(0.8, c.mods.ram), dir = Math.sign(c.om) || Math.sign(off) || 1;
+  spinOut(c, by, off, f = 9) {
+    const turn = Math.min(T.spinKick, 4 + f * 0.8) * (c.def.perk === 'tough' ? 0.6 : 1) * Math.pow(0.8, c.mods.ram), dir = Math.sign(c.om) || Math.sign(off) || 1;
     c.om = dir * Math.max(Math.abs(c.om), turn); c.burning = false; if (c.drift) this.endDrift(c, false);
     if (by) { by.log.smash++; this.fill(by, T.smash); this.say('smash', by, { b: c.i }); }
   }

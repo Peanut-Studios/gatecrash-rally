@@ -15,7 +15,7 @@ export function think(c, race, dt) {
     A.pace = cls.pace * (0.955 + 0.075 * A.skill) * (1 - alive * lead * (lead > 0 ? 0.045 : 0.03));
   }
   const kAt = (x) => sample(p, clamp(c.s + x, 0, p.len), 'kl'); // how the quick line bends
-  const W = main ? tr.legs[p.leg[Math.min(p.n - 1, Math.max(0, Math.round(c.s / DS)))]].B.w : p.wl[0];
+  const at = Math.min(p.n - 1, Math.max(0, Math.round(c.s / DS))), W = main ? tr.legs[p.leg[at]].B.w + p.xw[at] : p.wl[0];
   const wNow = Math.min(W, sample(p, c.s + v * 0.5, 'wl'), sample(p, c.s + v * 0.5, 'wr'));
 
   // The quick line, and how far this driver keeps from it: everybody has a lane of their own on the straights.
@@ -54,6 +54,13 @@ export function think(c, race, dt) {
   if (smart > 0.5) for (const q of tr.slicks) if (q.path === p && Math.abs(q.s - c.s) < 60) dodge(q.s, q.d, q.w - 1.2);
   const cap = main && A.cut && A.fork && c.s > A.fork.sA - 60 && c.s < A.fork.sS + 6 ? 99 : wNow - 1.2; to = clamp(to, -cap, cap);
 
+  // Cars alongside: nobody drives into a door as if the lane were empty, unless angry. Room is given to whoever is there.
+  if (!hunt) for (const o of race.cars) if (o !== c && o.alive && o.path === p) {
+    const x = o.s - c.s, e = o.d - c.d, wide = c.def.hw + o.def.hw + 0.5; if (Math.abs(x) > c.def.hl + o.def.hl + 0.8 || Math.abs(e) > wide + 1.6 || Math.abs(e) < 0.4) continue;
+    if (A.rage > 0.5 && !hurt) continue; if (e > 0) to = Math.min(to, o.d - wide); else to = Math.max(to, o.d + wide);
+  }
+  to = clamp(to, -cap, cap);
+
   // Steer
   const thWant = clamp((to + A.err * 1.2 - c.d) / look, -0.42, 0.42), k = kAt(v * 0.07);
   const need = k * v * (1 - T.follow) + (thWant - c.th) * 3.6;
@@ -71,6 +78,8 @@ export function think(c, race, dt) {
     A.loose = eff < 0.2 || kNext * c.drift < 0.003 ? A.loose + dt : 0;
     I.drift = A.loose < 0.12 + smart * 0.1 && eff > -0.35;
   }
+  // Just been hit: the hands are busy holding on
+  if (c.shock > 0) { I.steer *= 0.15; I.drift = false; }
   // Brake in time for the tightest bit ahead
   let brake = false, lift = false; const hold = T.slide * c.def.grip * (0.8 + smart * 0.13 + A.err * 0.05);
   for (let q = 0; q < v * 1.9; q += 9) { const kk = Math.abs(kAt(q)) * (1 - T.follow); if (kk < 0.004) continue; const vc = Math.sqrt(hold / kk), ok = Math.sqrt(vc * vc + 2 * T.brake * 0.55 * q); if (c.v > ok + 3) brake = true; else if (c.v > ok) lift = true; }
@@ -80,8 +89,9 @@ export function think(c, race, dt) {
   // Nitro: on the straights, more freely when the gate is about to shut them out
   let kMax = 0; for (let q = 0; q < v * 1.5; q += 9) kMax = Math.max(kMax, Math.abs(kAt(q)));
   const D = race.danger(c), hot = !D.safe && D.togo < 900, gapAhead = c.path.gap && c.s < c.path.gap[0];
-  const open = kMax < 0.0055, bar = hot ? 14 : 62 - smart * 14 + (A.wait || 0) * 20;
-  I.nitro = !brake && !c.rough && (gapAhead || hunt || (c.burning ? open || c.nitro > 85 : open && c.nitro > bar));
+  const blocked = ahead && !hunt && Math.abs(ahead.d - c.d) < 2.6 && near < 9 + Math.max(0, c.v - ahead.v) * 0.9; // not into somebody's boot by accident
+  const open = kMax < 0.0055 && !blocked, bar = hot ? 14 : 62 - smart * 14 + (A.wait || 0) * 20;
+  I.nitro = !brake && !c.rough && (gapAhead || hunt || (c.burning ? open || (c.nitro > 85 && !blocked) : open && c.nitro > bar));
   // Tricks: only with enough air
   if (c.air && !c.drift && !(c.hop > 0) && smart > 0.45 && !c.trick && c.airT > 0.1) I.drift = !c.was && race.airLeft(c) > T.trickTime + 0.06;
   const H = A.habits; if (H) { if (H.noDrift) I.drift = false; if (H.noNitro) I.nitro = false; if (H.spam && c.nitro > 14) I.nitro = true; }

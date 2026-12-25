@@ -1,5 +1,5 @@
 // Wiring: screens, the clock, the camera, what you see and hear when something happens.
-import { TOURS, CARS, PARTS, STEP, T, PALETTES, dailyTour } from './data.js';
+import { TOURS, CARS, PARTS, SLOTS, STEP, T, PALETTES, dailyTour } from './data.js';
 import { makeRng } from './rng.js';
 import { buildTrack, sample, place, DS, overlaps } from './track.js';
 import { Race } from './sim.js';
@@ -22,7 +22,7 @@ const daily = (() => { const d = day(); let n = [...d].reduce((a, c) => (a * 31 
 const tourBy = (id) => (id === 'daily' ? daily : TOURS.find((t) => t.id === id)) || TOURS[0];
 const maps = {}, MAPC = { coast: '#4aa3c7', farm: '#d9a32c', town: '#c96f3a', canyon: '#c23b2a', forest: '#5f8f3f', snow: '#9db7cc', harbour: '#2d4f7c', city: '#7a4bb0' };
 const map = (t) => { if (!maps[t.id]) maps[t.id] = UI.mapOf(buildTrack(t), t.legs.map((l) => MAPC[l[0]])); };
-const TIPS = ['Gold signs mark short cuts. Shorter, rougher.', 'Sit right behind a car and it pulls you along.', 'Save some nitro for the last 300 metres before a gate.', 'A car that is burning nitro can spin you. Move over, or burn too.', 'Hold the slide until the sparks turn red.', 'Heavy cars win every shoving match.', 'Damage lasts until the next gate. Get through and your car is whole again.', 'Every rival you wreck is one fewer in front of the gate.', 'Spinning? Steer the other way to catch it.', 'Press Space in the air for a trick.', 'Coming through a gate 18th is as good as coming through first.'];
+const TIPS = ['Gold signs mark short cuts. Shorter, rougher.', 'Sit right behind a car and it pulls you along.', 'Save some nitro for the last 300 metres before a gate.', 'A car that is burning nitro can spin you. Move over, or burn too.', 'Hold the slide until the sparks turn red.', 'Heavy cars win every shoving match.', 'Damage lasts until the next gate. Get through and your car is whole again.', 'Every rival you wreck is one fewer in front of the gate.', 'Spinning? Steer the other way to catch it.', 'Press Space in the air for a trick.', `Coming through the first gate ${nth(SLOTS[0])} is as good as coming through first.`];
 
 // ---------------------------------------------------------------- screens
 function show(name) { screen = name; document.body.dataset.screen = name; box = ''; dirty = true; ui.innerHTML = ''; In.clear(); $('#touch').hidden = !(name === 'race' && In.touch.on); }
@@ -75,7 +75,7 @@ addEventListener('resize', () => { dirty = true; });
 const teach = {
   list: [
     ['gas', () => race.time < 0, 'Hold ↑ or W for gas. Steer with ← and →', () => race.time > 2.5],
-    ['gate', () => race.time > 3 && race.time < 30, 'Only 18 cars fit through the first gate', () => race.time > 9],
+    ['gate', () => race.time > 3 && race.time < 30, `Only ${SLOTS[0]} cars fit through the first gate`, () => race.time > 9],
     ['slide', () => bendSoon(), 'Hold Space through a bend, then let go', () => race.player.log.slides > 0],
     ['nitro', () => race.player.nitro > 38, 'Hold Shift or E to burn nitro', () => race.player.burning],
     ['tow', () => race.player.draft > 0.7, "You're in its slipstream: free speed and nitro", () => teach.t > 3.5],
@@ -122,7 +122,7 @@ function events() {
         if (e.me) { sound.play('through', 0.7); if (e.gate < 5) hud.say('THROUGH', { sub: left <= 0 ? 'The very last place' : `${nth(e.n)} of ${e.slots}`, c: HC.GOLD, life: 1.7 }); if (left <= 1 && e.gate < 5) { slow = 0.35; slowT = 0.7; } } void g; break; }
       case 'shut': { const names = e.out.map((i) => race.cars[i]).filter((q) => !q.me).map((q) => q.name); const near2 = Math.abs(race.gates[e.gate].s - me.prog) < 220; sound.play('boom', near2 ? 1 : 0.4); sound.play('plate0', near2 ? 1 : 0.35, 0.7); sound.play('bell0', near2 ? 0.8 : 0.4, 0.8); if (near2) shake = Math.max(shake, 0.45);
         if (names.length) { hud.feed.push({ text: 'Out: ' + names.slice(0, 3).join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : ''), t: 0, life: 5 }); }
-        if (!me.alive && e.out.includes(me.i)) { sound.play('out', 0.8); hud.say('SHUT OUT', { sub: `${Math.round(me.short)} m short`, c: HC.RED, life: 3 }); slow = 0.3; slowT = 0.9; ended = 2.9; sound.voice('game_over', 0.6); setTimeout(() => sound.stopSong(1), 100); } else if (race.over && race.winner === me) { won('Nobody else fits through'); } else if (e.gate === 4 && me.alive) { hud.feed.push({ text: race.left === 2 ? 'Two cars left. One place.' : 'Three cars left. One place.', t: 0, life: 5, c: HC.GOLD }); sound.voice('final_round', 0.7); } setSong(e.gate + 1); break; }
+        if (!me.alive && e.out.includes(me.i)) { sound.play('out', 0.8); hud.say('SHUT OUT', { sub: `${Math.round(me.short)} m short`, c: HC.RED, life: 3 }); slow = 0.3; slowT = 0.9; ended = 2.9; sound.voice('game_over', 0.6); setTimeout(() => sound.stopSong(1), 100); } else if (race.over && race.winner === me) { won('Nobody else fits through'); } else if (e.gate === 4 && me.alive) { hud.feed.push({ text: `${race.left} cars left. One place.`, t: 0, life: 5, c: HC.GOLD }); sound.voice('final_round', 0.7); } setSong(e.gate + 1); break; }
       case 'hurt': { if (e.n > 5) S('metal1', clamp(e.n / 26, 0.2, 1), 1.15 - Math.min(0.35, e.n / 80)); if (e.n > 14) { S('glass0', 0.6); S('boom', 0.35, 1.2); } if (e.me) { shake = Math.max(shake, clamp(e.n / 34, 0.1, 0.8)); hud.hurt = Math.min(1, e.n / 20 + 0.35); if (e.dmg >= 75 && e.dmg - e.n < 75 && me.alive) { hud.say('NEARLY WRECKED', { slot: 1, style: 'mid', c: HC.RED, life: 1.3 }); sound.play('out', 0.35, 1.5); } }
         spark(c, Math.min(14, 2 + e.n * 0.5 | 0)); shed(c, e.z, e.n); break; }
       case 'repair': c.lost = c.shed = 0; if (e.me) { sound.play('part', 0.5, 0.8); if (e.n > 12) hud.feed.push({ text: 'Car repaired', t: 0, life: 3, c: HC.GOLD }); } break;

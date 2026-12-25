@@ -1,6 +1,6 @@
 # Gatecrash Rally
 
-A retro battle royale racing game for the browser. 24 cars leave on one long road with six gates. Each gate lets a fixed number through (18, 13, 9, 6, 3, 1), then the shutter slams and everyone behind it is out.
+A retro battle royale racing game for the browser. 36 cars leave on one long road with six gates. Each gate lets a fixed number through (27, 19, 13, 8, 4, 1), then the shutter slams and everyone behind it is out.
 
 Plain JavaScript modules and WebGL2: no engine, no bundler, no build step. `GAME.md` is the design, `CLAUDE.md` the rules for working here, `CREDITS.md` the sources.
 
