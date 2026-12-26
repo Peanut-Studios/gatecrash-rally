@@ -20,7 +20,7 @@ export class Race {
     this.traffic = tr.traffic.map((t) => ({ ...t, on: false, hit: 0, x: 0, y: 0, z: 0, h: 0, px: 0, py: 0, pz: 0, ph: 0, model: TRAFFIC[t.kind] }));
     this.blocks = tr.blocks.map((b) => ({ ...b, hit: 0 }));
     this.gates = tr.gates.map((g) => ({ ...g, through: [], shut: -1 }));
-    this.time = -3.4; this.leg = 0; this.events = []; this.over = false; this.tick = 0;
+    this.time = -3.4; this.leg = 0; this.cutters = new Map(); this.events = []; this.over = false; this.tick = 0;
     const names = this.rng.pickDistinct(RIVALS, FIELD - 1), order = [];
     const seat = 17; // the player starts in the middle of the pack
     this.cars = [];
@@ -35,8 +35,8 @@ export class Race {
         in: { steer: 0, gas: 0, brake: 0, drift: false, nitro: false }, was: false, gasT: 0,
         alive: true, outT: -1, rank: i + 1, prog: 0, gate: 0, near: new Set(), hidden: false,
         x: 0, z: 0, h: 0, px: 0, py: 0, pz: 0, ph: 0, pitch: 0, slip: 0, wheel: 0, part: '', hop: 0, towed: 0, tierWas: 0, lastFork: null, fork: null, bx: null, o: null, short: 0, late: 0, rx: undefined, ry: undefined, rz: undefined,
-        ai: { skill: me ? skill : 0, lane: this.rng.next() * 2 - 1, t: this.rng.next(), fork: -1, cut: false, err: 0, rage: 0, seed: this.rng.next() },
-        log: { rough: 0, hits: 0, smash: 0, slides: 0, burnt: 0, spins: 0, cuts: 0, cells: 0, near: 0, top: 0, wrecks: 0, offs: 0, hurt: 0, worst: 0 },
+        ai: { skill: me ? skill : 0, lane: this.rng.next() * 2 - 1, t: this.rng.next(), fork: -1, cut: false, err: 0, rage: 0, seed: this.rng.next(), taste: 0.3 + this.rng.next(), took: false },
+        log: { rough: 0, hits: 0, smash: 0, flips: 0, slides: 0, burnt: 0, spins: 0, cuts: 0, cells: 0, near: 0, top: 0, wrecks: 0, offs: 0, hurt: 0, worst: 0 },
       };
       if (c.def.perk === 'start') c.nitro = 30;
       this.cars.push(c); order.push(c);
@@ -197,7 +197,16 @@ export class Race {
   }
   // Seconds until the wheels touch the road again, if it goes on as it does here.
   airLeft(c) { const g = sample(c.path, c.s, 'g') * c.v, up = c.vy - g, h = Math.max(0, c.y - sample(c.path, c.s, 'y')); return (up + Math.sqrt(Math.max(0, up * up + 2 * T.gravity * h))) / T.gravity; }
+  // Which rivals go for a short cut: a few, drawn anew for every one. Dirt lovers more often, fragile cars and whoever took the last one less.
+  takers(f) {
+    let set = this.cutters.get(f); if (set) return set; this.cutters.set(f, set = new Set());
+    const pool = this.cars.filter((c) => c.alive && !c.me).map((c) => ({ c, w: c.ai.taste * (c.def.perk === 'rough' ? 2.2 : c.def.perk === 'fragile' ? 0.5 : 1) * (1 + c.mods.springs * 0.5) * (c.ai.took ? 0.15 : 1) * (f.path.gap && c.ai.skill < 0.3 ? 0.1 : 1) })), n = Math.min(T.cutMost, Math.round(pool.length * (T.cutFew + (T.cutMany - T.cutFew) * this.rng.next())));
+    for (const p of pool) p.c.ai.took = false;
+    for (let k = 0; k < n && pool.length; k++) { let x = this.rng.next() * pool.reduce((a, p) => a + p.w, 0), i = 0; while (i < pool.length - 1 && (x -= pool[i].w) > 0) i++; const c = pool.splice(i, 1)[0].c; set.add(c.i); c.ai.took = true; }
+    return set;
+  }
   leadIn(c, want) {
+    if (!c.me && !c.ai.cut) return null; // rivals that stay on the big road are not drawn in
     for (const f of this.track.forks) if (c.s >= f.lead.s && c.s < f.sS + 9) {
       const L = f.lead, i = clamp(Math.round((c.s - L.s) / DS), 0, L.d.length - 1), x = (c.d - L.d[i]) * f.side, turn = want * f.side; if (turn < -0.2 || x < -f.w - 1) return null;
       const lane = turn > 0.2 ? 1 : clamp((x + f.w * 0.6) / (f.w * 0.6), 0, 1); if (!lane) return null;
@@ -260,7 +269,7 @@ export class Race {
   offRoad(c, dt) {
     const t = c.tum, p = c.path; this.tumble(t, c.gate, dt); this.sink(c, t, dt); if (t.hard > 4) this.say('slam', c, { hit: t.hard }); c.s = clamp(t.s, 0, p.len - 1); c.d = t.d; c.off -= dt; if (c.off > 0) return;
     c.off = 0; c.tum = null; const i = clamp(Math.round(c.s / DS), 0, p.n - 1);
-    Object.assign(c, { d: c.side * ((c.side > 0 ? p.wr[i] : p.wl[i]) - 1.6), th: 0, v: 26, dv: 0, om: 0, slip: 0, body: 0, y: p.y[i], vy: 0, rock: 0, rockV: 0, nod: 0, nodV: 0, loose: 0, shock: 0, safeT: 3, cut: true }); this.say('back', c);
+    Object.assign(c, { d: c.side ? c.side * ((c.side > 0 ? p.wr[i] : p.wl[i]) - 1.6) : clamp(t.d, 1.6 - p.wl[i], p.wr[i] - 1.6), th: 0, v: 26, dv: 0, om: 0, slip: 0, body: 0, y: p.y[i], vy: 0, rock: 0, rockV: 0, nod: 0, nodV: 0, loose: 0, shock: 0, safeT: 3, cut: true }); this.say('back', c);
   }
 
   objects(c, ds) {
@@ -342,7 +351,7 @@ export class Race {
       }
     }
     const loose = this.loose || (this.loose = []); loose.length = 0; for (const o of L) if (o.tum && !o.hidden && !o.tum.edge) loose.push(o.tum); for (const t of this.traffic) if (t.on && t.tum) loose.push(t.tum);
-    if (loose.length) for (const c of L) if (c.fallT <= 0 && !(c.off > 0)) for (const t of loose) if (c.alive) this.hitLoose(c, t);
+    if (loose.length) for (const c of L) if (c.fallT <= 0 && !(c.off > 0)) for (const t of loose) if (c.alive && !(t.by === c.i && this.time < t.free)) this.hitLoose(c, t);
     for (const c of L) if (c.alive) { const was = c.draft; c.draft = clamp(c.draft + (c.towed ? 1.7 : -1.3) * dt, 0, 1); if (c.towed && c.draft > 0.5) this.fill(c, T.draftFill * (1 + c.mods.tow * 0.3) * dt); if (was < 0.5 && c.draft >= 0.5) this.say('tow', c); }
   }
   weight(c) { return Math.pow(c.def.mass, T.massPower) * (1 + c.mods.ram * 0.3 + (c.def.perk === 'ram' ? 0.5 : 0)); }
@@ -380,10 +389,24 @@ export class Race {
     if (fresh && hard > 1.2) this.say('bump', a.me ? a : b, { rel: hard * 1.6, b: a.me ? b.i : a.i });
     // Nitro into somebody's back end: that car goes round.
     const front = b.s > a.s ? b : a, rear = front === a ? b : a, ff = front === a ? fa : fb, zf = front === a ? za : zb;
-    if (rear.burning && !front.burning && front.safeT <= 0 && front.spinT <= 0 && ff > 3.5 && zf >= 3 && zf <= 5) this.spinOut(front, rear, front.d - rear.d, ff);
+    if (rear.burning && !front.burning && front.safeT <= 0 && front.spinT <= 0 && ff > 3.5 && zf >= 3 && zf <= 5 && !this.flips(rear, front, ff, front === b ? k.nx : -k.nx, front === b ? k.ny : -k.ny)) this.spinOut(front, rear, front.d - rear.d, ff);
+    const fly = this.flips(a, b, fb, k.nx, k.ny) ? b : this.flips(b, a, fa, -k.nx, -k.ny) ? a : null;
     const soft = a.me && b.ai.rage <= 0.5 || b.me && a.ai.rage <= 0.5 ? T.dmgCalm : a.me || b.me ? 1 : T.dmgRival; // rivals knock about all race long, mostly out of sight
     const nose = (z) => z < 2 || z === 7, take = (c, z, o, zo) => soft * (c.burning ? T.burnArmour : 1) * (nose(z) ? c.def.nose || 1 : 1) * (nose(zo) ? o.def.bite || 1 : 1);
     this.hurt(a, fa * take(a, za, b, zb), za, b); this.hurt(b, fb * take(b, zb, a, za), zb, a);
+    if (fly && fly.alive) this.flip(fly, fly === a ? b : a, fly === a ? fa : fb);
+  }
+  // On nitro at full speed a solid hit throws the other car. (nx, ny) points from whoever does it to the other. Heavy cars feel less of it.
+  flips(by, c, f, nx, ny) {
+    if (!by.burning || c.safeT > 0 || c.path.gap || c.bx.vs0 * nx + c.bx.vd0 * ny >= by.bx.vs0 * nx + by.bx.vd0 * ny || by.bx.vs0 < T.flipSpeed) return false;
+    if (!by.me && by.ai.rage <= 0.5) return false; // rivals only when they mean it
+    return f > T.flip * (by.me ? 1 : T.flipRival) * (c.def.perk === 'tough' ? 1.3 : 1);
+  }
+  flip(c, by, f) {
+    by.log.flips++; by.log.smash++; this.fill(by, T.flipFill); by.v = Math.max(by.v, by.bx.vs0 * T.flipKeep); by.om = 0;
+    c.dmg += T.flipDmg; c.log.hurt += T.flipDmg; c.log.worst = Math.max(c.log.worst, c.dmg); if (c.drift) this.endDrift(c, false);
+    if (c.dmg >= 100) this.wreck(c, by); else { this.say('flip', c, { by: by.i }); this.throwCar(c, 1); c.off = T.flipTime; c.side = 0; }
+    c.tum.by = by.i; c.tum.free = this.time + 0.7; c.tum.vy = clamp(6 + f * 0.42, 9, 15); // light cars fly higher; whoever did it drives on underneath
   }
   spinOut(c, by, off, f = 9) {
     const turn = Math.min(T.spinKick, 4 + f * 0.8) * (c.def.perk === 'tough' ? 0.6 : 1) * Math.pow(0.8, c.mods.ram), dir = Math.sign(c.om) || Math.sign(off) || 1;

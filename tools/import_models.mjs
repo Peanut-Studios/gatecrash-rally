@@ -16,7 +16,7 @@ const GOLF = 'minigolf-kit-2.0/Models/OBJ format', HEX = 'kenney_hexagonkit_1/Mo
 const LIST = [], WHEEL_OF = [1, 2, 3, 4];
 const add = (dir, o, names) => { for (const n of names.split(' ')) { const [src, as] = n.split(':'); LIST.push({ dir, src, as: as || src, ...o }); } };
 add(CAR, { s: 2.05, car: true }, 'sedan sedanSports hatchbackSports suv suvLuxury taxi police van truck ambulance delivery firetruck garbageTruck race raceFuture tractor tractorPolice tractorShovel');
-for (const id of Object.keys(WAR)) LIST.push({ dir: CAR, src: id, as: 'war_' + id, s: 2.05, car: true, war: WAR[id] });
+for (const id of Object.keys(WAR)) LIST.push({ dir: CAR, src: WAR[id].src || id, as: 'war_' + id, s: 2.05, car: true, war: WAR[id] });
 add(NAT, { h: 11 }, 'tree_palm tree_palmBend tree_palmDetailedTall tree_pineTallA tree_pineTallB tree_pineTallC tree_pineTallD tree_tall');
 add(NAT, { h: 8 }, 'tree_default tree_oak tree_fat tree_simple tree_thin tree_cone tree_pineRoundA tree_pineRoundC tree_pineDefaultA');
 add(NAT, { h: 5 }, 'tree_palmShort cactus_tall statue_obelisk statue_head statue_column');
@@ -76,7 +76,7 @@ for (const m of LIST) {
     const W = m.war, box = WHEEL_OF.map((k) => { const a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9]; for (const t of tris) if (t[4] === k) for (let i = 0; i < 3; i++) place(v[t[i]]).forEach((x, n) => { a[n] = Math.min(a[n], x); b[n] = Math.max(b[n], x); }); return { c: a.map((x, i) => (x + b[i]) / 2), r: (b[1] - a[1]) / 2 }; });
     const H = box.map((b, i) => { const [f, , out] = W.wheels[i < 2 ? 0 : 1]; return [b.c[0] + Math.sign(b.c[0]) * out, b.r * f, b.c[2] * W.stretch[2]]; });
     const w = new Weld(); W.build(w, H);
-    wars = { H, hub5: w.hub5, hub6: w.hub6, tris: tris.map(([a, b, c, mt, pt]) => [...[a, b, c].map((i) => { const p = place(v[i]); if (!pt) return [p[0] * W.stretch[0], p[1] * W.stretch[1] + W.lift, p[2] * W.stretch[2]]; const [f, wide] = W.wheels[pt < 3 ? 0 : 1], q = box[pt - 1], h = H[pt - 1]; return [h[0] + (p[0] - q.c[0]) * wide, h[1] + (p[1] - q.c[1]) * f, h[2] + (p[2] - q.c[2]) * f]; }), (pt && WHEEL[mt]) || (mt === 'paintWhite' && WHITE_PAINT.has(m.src) ? [255, 0, 0, 1] : COL[mt]), pt]).concat(w.tris) };
+    wars = { H, hub5: w.hub5, hub6: w.hub6, tris: tris.map(([a, b, c, mt, pt]) => [...[a, b, c].map((i) => { const p = place(v[i]); if (!pt) return [p[0] * W.stretch[0], p[1] * W.stretch[1] + W.lift, p[2] * W.stretch[2]]; const [f, wide] = W.wheels[pt < 3 ? 0 : 1], q = box[pt - 1], h = H[pt - 1]; return [h[0] + (p[0] - q.c[0]) * wide, h[1] + (p[1] - q.c[1]) * f, h[2] + (p[2] - q.c[2]) * f]; }), (pt && WHEEL[mt]) || (mt === 'paintWhite' && (WHITE_PAINT.has(m.src) || W.src) ? [255, 0, 0, 1] : COL[mt]), pt]).concat(w.tris) };
     lo = [1e9, 1e9, 1e9]; hi = [-1e9, -1e9, -1e9]; for (const t of wars.tris) for (let k = 0; k < 3; k++) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], t[k][a]); hi[a] = Math.max(hi[a], t[k][a]); }
   }
   const max = wars ? Math.max(...lo.map(Math.abs), ...hi.map(Math.abs)) : Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) * s, q = 32000 / max, k1 = wars ? 1 : s;

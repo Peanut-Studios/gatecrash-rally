@@ -26,7 +26,7 @@ export function think(c, race, dt) {
   // Forks: decide early, then hold to one side.
   if (main) for (const f of tr.forks) {
     const x = f.sS - c.s; if (x < -5 || c.s < f.sA - 150) continue;
-    if (A.fork !== f) { A.fork = f; const like = 0.15 + smart * 0.4 + c.mods.springs * 0.2 + (c.def.perk === 'rough' ? 0.4 : 0) - (c.def.perk === 'fragile' ? 0.15 : 0); A.cut = race.rng.next() < like && (!f.path.gap || smart > 0.45); if (A.habits && A.habits.cut !== undefined) A.cut = A.habits.cut; }
+    if (A.fork !== f) { A.fork = f; A.cut = c.me ? race.rng.next() < 0.15 + smart * 0.4 + c.mods.springs * 0.2 + (c.def.perk === 'rough' ? 0.4 : 0) - (c.def.perk === 'fragile' ? 0.15 : 0) && (!f.path.gap || smart > 0.45) : race.takers(f).has(c.i); if (A.habits && A.habits.cut !== undefined) A.cut = A.habits.cut; }
     if (A.cut) { const i = clamp(Math.round((c.s + v * 0.5) / DS), 0, p.n - 1), edge = f.side > 0 ? p.wr[i] : p.wl[i]; to = f.side * Math.max(edge - f.w, x < 60 ? Math.abs(f.dS) - f.w * 0.4 : 0); } else to = f.side * clamp(to * f.side, -room, room - 2);
     break;
   }
@@ -60,6 +60,7 @@ export function think(c, race, dt) {
     if (A.rage > 0.5 && !hurt) continue; if (e > 0) to = Math.min(to, o.d - wide); else to = Math.max(to, o.d + wide);
   }
   to = clamp(to, -cap, cap);
+  if (main && !A.cut && A.fork && A.fork.sS && c.s > A.fork.sA - 40 && c.s < A.fork.sS + 6) { const e = A.fork.side, i = clamp(Math.round((c.s + v * 0.4) / DS), 0, p.n - 1); to = e * Math.min(to * e, Math.min(room - 2, Math.max(0, (e > 0 ? p.wr[i] : p.wl[i]) - A.fork.w * 2 - 3))); } // not going in: clear of the opening, whoever is alongside
 
   // Steer
   const thWant = clamp((to + A.err * 1.2 - c.d) / look, -0.42, 0.42), k = kAt(v * 0.07);
