@@ -2,7 +2,7 @@
 // Hits and voices are short CC0 samples. Everything is decoded before the first race, so nothing starts late.
 import { renderSong } from './music.js';
 
-const FILES = ['v_1', 'v_2', 'v_3', 'v_go', 'v_final_round', 'v_hurry_up', 'v_you_win', 'v_game_over', 'v_congratulations', 'metal0', 'metal1', 'metal2', 'plate0', 'plate1', 'wood0', 'glass0', 'bell0', 'tick0'];
+const FILES = ['v_1', 'v_2', 'v_3', 'v_go', 'v_final_round', 'v_hurry_up', 'v_you_win', 'v_game_over', 'v_congratulations', 'plate0', 'wood0', 'glass0', 'bell0', 'tick0'];
 const SR = 32000;
 
 export class Sound {
@@ -34,7 +34,15 @@ export class Sound {
     const tone = (sec, f) => this.buffer(sec, (d, n) => { for (let i = 0; i < n; i++) d[i] = f(i / SR, i / n) * Math.min(1, i / 60) * Math.min(1, (n - i) / 200); }), sq = (p) => (p % 1 < 0.5 ? 1 : -1), tri = (p) => 1 - 4 * Math.abs((p % 1) - 0.5);
     B.beep = tone(0.16, (t, k) => sq(t * 660) * 0.28 * (1 - k)); B.beepGo = tone(0.5, (t, k) => (sq(t * 1320) + sq(t * 1324)) * 0.16 * (1 - k) ** 1.5);
     B.cell = tone(0.22, (t, k) => tri(t * (t < 0.06 ? 988 : 1319)) * 0.5 * (1 - k) ** 1.3); B.tier1 = tone(0.12, (t, k) => tri(t * 740) * 0.45 * (1 - k)); B.tier2 = tone(0.14, (t, k) => tri(t * 988) * 0.45 * (1 - k)); B.tier3 = tone(0.2, (t, k) => tri(t * (t < 0.07 ? 1175 : 1480)) * 0.5 * (1 - k));
-    B.kick = this.buffer(0.55, (d, n) => { let l = 0; for (let i = 0; i < n; i++) { const k = i / n; l += (rnd() - l) * (0.5 - 0.42 * k); d[i] = l * (1 - k) ** 1.6 * 1.1 + Math.sin(6.2832 * (110 - 60 * k) * i / SR) * 0.4 * (1 - k) ** 3; } });
+    // The boost: air rushing in and a turbine winding UP. It swells and never thumps, so it cannot be taken for a hit.
+    B.kick = this.buffer(0.62, (d, n) => { let p = 0, q = 0, a = 0, b = 0; for (let i = 0; i < n; i++) { const k = i / n, env = Math.min(1, k / 0.16) ** 1.5 * (1 - k) ** 1.3, f = 6.2832 * (500 + 2700 * k ** 0.8) / SR, r = 0.94; const s = rnd() * 0.16 + 2 * r * Math.cos(f) * p - r * r * q; q = p; p = s; a += (240 + 640 * k ** 0.7) / SR; b += (243 + 646 * k ** 0.7) / SR; d[i] = (Math.tanh(s) * 0.8 + (tri(a) + tri(b)) * 0.32) * env; } });
+    // Crashes: a dull thump of the body, then sheet metal folding: a handful of short, low knocks that come slower and softer. No hiss and no ringing.
+    const crunch = (sec, low, knocks, pitch) => this.buffer(sec, (d, n) => {
+      let ph = 0; for (let i = 0; i < n; i++) { const t = i / SR, e = Math.exp(-t * (low < 70 ? 13 : 22)); ph += (low + low * 1.4 * Math.exp(-t * 45)) / SR; d[i] = Math.sin(6.2832 * ph) * e * 0.55; }
+      for (let q = 0; q < knocks; q++) { const at = Math.floor((q / knocks) ** 1.7 * n * 0.62 + Math.abs(rnd()) * n * 0.05), v = 0.5 * (1 - q / knocks) ** 1.2 * (0.6 + Math.abs(rnd()) * 0.6), modes = [0, 1, 2].map((m) => [pitch * (1 + m * 0.83 + rnd() * 0.22), 55 + m * 45 + Math.abs(rnd()) * 40]); for (let i = at; i < Math.min(n, at + SR * 0.09); i++) { const t = (i - at) / SR; let s = 0; for (const [f, damp] of modes) s += Math.sin(6.2832 * f * t) * Math.exp(-t * damp); d[i] += s * v * 0.85 * Math.min(1, t * 2500); } }
+      let l = 0; for (let i = 0; i < n; i++) { l += (Math.tanh(d[i] * 1.2) - l) * 0.6; d[i] = l * Math.min(1, (n - i) / 400); } });
+    B.crunchS = [crunch(0.2, 105, 4, 520), crunch(0.18, 118, 3, 610), crunch(0.22, 98, 4, 470), crunch(0.2, 110, 5, 560)]; B.crunchL = [crunch(0.5, 58, 9, 400), crunch(0.55, 52, 11, 350), crunch(0.48, 62, 8, 450)];
+    B.thud = this.buffer(0.26, (d, n) => { let ph = 0; for (let i = 0; i < n; i++) { const t = i / SR; ph += (54 + 50 * Math.exp(-t * 40)) / SR; d[i] = Math.sin(6.2832 * ph) * Math.exp(-t * 17) * 0.9 * Math.min(1, t * 900) * Math.min(1, (n - i) / 300); } });
     B.near = this.buffer(0.34, (d, n) => { let l = 0; for (let i = 0; i < n; i++) { const k = i / n, e = Math.sin(k * 3.1416) ** 2; l += (rnd() - l) * (0.12 + 0.5 * e); d[i] = l * e * 0.9; } });
     B.part = tone(0.6, (t, k) => { const f = [523, 659, 784, 1047][Math.min(3, Math.floor(t / 0.07))]; return (tri(t * f) * 0.4 + sq(t * f * 0.5) * 0.08) * (1 - k) ** 1.4; }); B.through = tone(0.75, (t, k) => { const f = [392, 523, 659, 784][Math.min(3, Math.floor(t / 0.09))]; return (sq(t * f) * 0.16 + tri(t * f * 2) * 0.25) * (1 - k) ** 1.2; });
     B.warn = tone(0.22, (t, k) => sq(t * (880 - 220 * (k > 0.5))) * 0.22 * (1 - k * 0.6)); B.out = tone(1.3, (t, k) => { const f = [330, 294, 262, 196][Math.min(3, Math.floor(t / 0.19))]; return (sq(t * f) * 0.14 + tri(t * f * 0.5) * 0.4) * (1 - k) ** 1.1; }); B.click = tone(0.05, (t, k) => sq(t * 420) * 0.25 * (1 - k) ** 2);
@@ -42,7 +50,19 @@ export class Sound {
     const loop = (b, filter) => { const s = x.createBufferSource(), g = x.createGain(), p = x.createStereoPanner ? x.createStereoPanner() : null; s.buffer = b; s.loop = true; g.gain.value = 0; let node = s; if (filter) { const f = x.createBiquadFilter(); f.type = filter; f.frequency.value = 900; s.connect(f); node = f; g.f = f; } node.connect(g); if (p) { g.connect(p); p.connect(this.loops); } else g.connect(this.loops); s.start(0, Math.random() * b.duration); return { s, g, p, f: g.f }; };
     this.L = { me: loop(B.engine, 'lowpass'), wind: loop(B.wind), skid: loop(B.skid), rough: loop(B.rough), burn: loop(B.burn), o: [0, 1, 2].map(() => loop(B.engine2, 'lowpass')) };
   }
-  play(n, v = 1, rate = 1, pan = 0) { const b = this.buf[n]; if (!this.ready || !b || this.ctx.state !== 'running') return; const x = this.ctx, s = x.createBufferSource(), g = x.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = v; s.connect(g); if (pan && x.createStereoPanner) { const p = x.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); p.connect(this.sfx); } else g.connect(this.sfx); s.start(); }
+  // One crash sound for everything that hits something. size 0..1, near 0..1 (1 = your own car), time = race time.
+  // Only the biggest knock of a moment is heard. Many in a row grow quieter, other people's far more than your own,
+  // and the crush right after the start stays in the background.
+  crash(size, near, pan, mine, time) {
+    if (!this.ready) return; const now = this.ctx.currentTime, H = this.hits || (this.hits = { me: { t: -9, busy: 0, v: 0 }, all: { t: -9, busy: 0, v: 0 } }), h = mine ? H.me : H.all; h.busy *= Math.exp(-(now - (h.seen ?? now)) / (mine ? 1.1 : 2.4)); h.seen = now;
+    const pack = time < 18 ? 0.45 + 0.55 * Math.max(0, (time - 10) / 8) : 1; let v = mine ? (0.22 + 0.62 * size) * (0.65 + 0.35 * pack) / (1 + h.busy * 0.55) : 0.34 * near ** 2 * (0.25 + 0.75 * size) * pack / (1 + h.busy * 1.3);
+    h.busy += 0.35 + size; if (v < 0.03 || now - h.t < (mine ? 0.11 : 0.24) && v < h.v * 1.6) return; if (!mine && now - H.me.t < 0.25) v *= 0.4; h.t = now; h.v = v;
+    const big = size > 0.55, set = this.buf[big ? 'crunchL' : 'crunchS'], k = this.nth = ((this.nth || 0) + 1 + Math.floor(Math.random() * (set.length - 1))) % set.length; this.log?.push([time, v, mine]); this.play(set[k], v, 0.9 + Math.random() * 0.22, pan);
+    if (mine && size > 0.8) this.play('glass0', 0.22 / (1 + h.busy * 0.4), 0.9);
+  }
+  // A rival's boost: one at a time, and only from close by
+  whoosh(near, rate, pan) { if (!this.ready) return; const now = this.ctx.currentTime; if (near < 0.35 || now - (this.wh ?? -9) < 0.7) return; this.wh = now; this.play('kick', 0.2 * near ** 2, rate * 0.8, pan); }
+  play(n, v = 1, rate = 1, pan = 0) { const b = typeof n === 'string' ? this.buf[n] : n; if (!this.ready || !b || this.ctx.state !== 'running') return; const x = this.ctx, s = x.createBufferSource(), g = x.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = v; s.connect(g); if (pan && x.createStereoPanner) { const p = x.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); p.connect(this.sfx); } else g.connect(this.sfx); s.start(); }
   voice(n, v = 0.8) { this.play('v_' + n, v); }
 
   // Once a frame. near = up to three rivals: {v, dist, pan}

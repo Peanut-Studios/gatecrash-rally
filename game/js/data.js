@@ -11,12 +11,12 @@ export const T = {
   top: 60, accel: 21, brake: 46, drag: 9,
   grip: 35, slide: 63, yaw: 1.7, yawSlide: 2.0,    // sideways grip (m/s2) and the most a car can turn (rad/s)
   follow: 0.22,                                    // how much of a bend the road takes for you
-  gravity: 34, ramp: 0.19,
+  gravity: 34, ramp: 0.25,                        // what a ramp's lip adds: metres up per metre forward
   tiers: [0.75, 1.65, 2.8], kick: [0, 0.5, 0.85, 1.3], kickTop: 0.2, kickPush: [0, 5, 8, 11], tierNitro: [0, 6, 13, 24],
   tank: 100, burn: 34, nitroTop: 0.27, nitroAccel: 34, minBurn: 12,
   draftNear: 3, draftFar: 26, draftSide: 1.7, draftTop: 0.075, draftFill: 9,
   cell: 20, nearMiss: 7, smash: 16, trick: 12, trickTime: 0.36,
-  roughDrag: 8, dirt: 0.95, dirtGrip: 0.86,
+  roughDrag: 8, surface: { dirt: [0.95, 0.86], sand: [0.93, 0.8], ice: [1, 0.55] }, // short cuts: top speed and grip next to tarmac
   spinSafe: 5, spinKick: 11, align: 20, settle: 2.2, // a knocked car: how fast it can be turned, and how the tyres straighten it
   shove: 21, burnMass: 1.35, burnArmour: 0.35,      // hits: the most a car is pushed sideways, and what nitro is worth
   massPower: 0.5, drive: 1.35, veer: 0.35,          // how much weight matters (1 = all of it), what driving in nose first is worth, and how much of a shove turns the car's way
@@ -65,7 +65,7 @@ export const PARTS = [
 // ease: how much slower rivals start, gone by the fourth leg, so that the first gates are kind and the last ones are not. rough: top speed on grass.
 export const CLASSES = [
   { id: 0, name: 'Rookie', pace: 0.939, ease: 0.06, rough: 0.8, smart: 0.35, rage: 0.08, text: 'Rivals leave gaps' },
-  { id: 1, name: 'Pro', pace: 0.957, ease: 0.02, rough: 0.72, smart: 0.65, rage: 0.22, text: 'Rivals fight for the gate' },
+  { id: 1, name: 'Pro', pace: 0.96, ease: 0.02, rough: 0.72, smart: 0.65, rage: 0.22, text: 'Rivals fight for the gate' },
   { id: 2, name: 'Ace', pace: 0.968, ease: 0, rough: 0.66, smart: 0.88, rage: 0.32, text: 'Rivals ram and cut' },
 ];
 
@@ -94,10 +94,19 @@ export const PHRASES = {
   climb: { p: [[90, 20, 9], [110, -34, 13], [90, 14, 9]] },
   drop: { p: [[90, -20, -9], [120, 34, -15], [90, -14, -9]] },
   dive: { p: [[70, 0, 2], [130, 30, -24], [60, 0, 0]] },
-  // Forks: the main road swings wide, the short way goes straight through on something worse.
-  forkDirt: { p: [[60, 0, 0], [125, 58, 0], [250, -116, 0], [125, 58, 0], [60, 0, 0]], fork: { a: 0.08, b: 0.93, w: 4.2, kind: 'dirt', x: [{ k: 'rocks', at: 0.35, d: 0.5 }, { k: 'rocks', at: 0.62, d: -0.55 }, { k: 'cells', at: 0.8, d: 0, n: 2 }] }, x: [{ k: 'cells', at: 0.5, d: 0.7, n: 2 }] },
-  forkJump: { p: [[60, 0, 0], [130, 62, 0], [260, -124, 0], [130, 62, 0], [70, 0, 0]], fork: { a: 0.08, b: 0.93, w: 3.8, kind: 'dirt', gap: true, x: [{ k: 'ramp', at: 0.3, d: 0, w: 3.8 }, { k: 'cells', at: 0.42, d: 0, n: 1, air: 4 }, { k: 'rocks', at: 0.72, d: 0.6 }] }, x: [{ k: 'cells', at: 0.35, d: 0.7, n: 2 }, { k: 'cells', at: 0.62, d: 0.7, n: 2 }] },
-  forkAlley: { p: [[50, 0, 0], [110, 60, 0], [70, 0, 0], [220, -120, 0], [70, 0, 0], [110, 60, 0], [50, 0, 0]], fork: { a: 0.07, b: 0.94, w: 3.6, kind: 'alley', x: [{ k: 'crates', at: 0.25, d: -0.5 }, { k: 'crates', at: 0.5, d: 0.55 }, { k: 'crates', at: 0.75, d: -0.4 }] }, x: [{ k: 'cells', at: 0.5, d: 0, n: 2 }] },
+  // Forks: the main road swings wide, the short way goes through on something else. Every kind is its own little place:
+  // kind = what the tyres roll on, wave = it winds this many metres to each side, roof = indoors from..to, rollers = [height, metres between crests],
+  // deck = [climb from, up at, ends at, metres high], sign = what the gold board says.
+  forkDirt: { p: [[60, 0, 0], [125, 58, 0], [250, -116, 0], [125, 58, 0], [60, 0, 0]], fork: { a: 0.08, b: 0.93, w: 4.6, kind: 'dirt', sign: 'DIRT TRACK', wave: 11, x: [{ k: 'rocks', at: 0.35, d: 0.6 }, { k: 'rocks', at: 0.62, d: -0.6 }, { k: 'cells', at: 0.8, d: 0, n: 2 }] }, x: [{ k: 'cells', at: 0.5, d: 0.7, n: 2 }] },
+  forkBarn: { p: [[70, 0, 0], [120, 64, 0], [230, -128, 0], [120, 64, 0], [60, 0, 0]], fork: { a: 0.09, b: 0.93, w: 5, kind: 'dirt', sign: 'THE BARN', roof: [0.36, 0.64], look: 'barn', x: [{ k: 'crates', at: 0.44, d: -0.55 }, { k: 'cells', at: 0.5, d: 0.4, n: 3 }, { k: 'crates', at: 0.6, d: 0.6 }] }, x: [{ k: 'cells', at: 0.5, d: 0.7, n: 2 }] },
+  forkBeach: { p: [[60, 0, 0], [115, 52, 0], [70, 0, 0], [200, -104, 0], [70, 0, 0], [115, 52, 0], [60, 0, 0]], fork: { a: 0.07, b: 0.94, w: 7, kind: 'sand', sign: 'BEACH RUN', rollers: [0.5, 42], x: [{ k: 'cells', at: 0.3, d: -0.5, n: 2 }, { k: 'cells', at: 0.7, d: 0.5, n: 2 }] }, x: [{ k: 'cells', at: 0.5, d: 0.6, n: 2 }] },
+  forkJump: { p: [[60, 0, 0], [130, 62, 0], [260, -124, 0], [130, 62, 0], [70, 0, 0]], fork: { a: 0.08, b: 0.93, w: 4.4, kind: 'dirt', sign: 'BIG JUMP', gap: true, x: [{ k: 'ramp', at: 0.3, d: 0, w: 4.4 }, { k: 'cells', at: 0.42, d: 0, n: 1, air: 4.5 }, { k: 'rocks', at: 0.78, d: 0.6 }] }, x: [{ k: 'cells', at: 0.35, d: 0.7, n: 2 }, { k: 'cells', at: 0.62, d: 0.7, n: 2 }] },
+  forkLogs: { p: [[70, 0, 0], [120, 60, 0], [250, -120, 0], [120, 60, 0], [60, 0, 0]], fork: { a: 0.09, b: 0.93, w: 5, kind: 'dirt', sign: 'LOG HOPS', look: 'logs', x: [{ k: 'ramp', at: 0.12, d: 0, w: 5 }, { k: 'cells', at: 0.25, d: 0, n: 1, air: 4 }, { k: 'ramp', at: 0.42, d: 0, w: 5 }, { k: 'cells', at: 0.55, d: 0, n: 1, air: 4 }, { k: 'ramp', at: 0.72, d: 0, w: 5 }] }, x: [{ k: 'cells', at: 0.5, d: 0.7, n: 2 }] },
+  forkMine: { p: [[60, 0, 0], [120, 66, 0], [260, -132, 0], [120, 66, 0], [70, 0, 0]], fork: { a: 0.08, b: 0.93, w: 4.6, kind: 'dirt', sign: 'OLD MINE', roof: [0.2, 0.68], look: 'mine', wave: 3, x: [{ k: 'crates', at: 0.32, d: 0.6 }, { k: 'cells', at: 0.45, d: 0, n: 3 }, { k: 'crates', at: 0.58, d: -0.6 }, { k: 'ramp', at: 0.7, d: 0, w: 4.6 }] }, x: [{ k: 'cells', at: 0.5, d: 0.7, n: 2 }] },
+  forkAlley: { p: [[50, 0, 0], [110, 60, 0], [70, 0, 0], [220, -120, 0], [70, 0, 0], [110, 60, 0], [50, 0, 0]], fork: { a: 0.07, b: 0.94, w: 3.9, kind: 'alley', sign: 'BACK ALLEY', look: 'washing', x: [{ k: 'crates', at: 0.25, d: -0.5 }, { k: 'crates', at: 0.5, d: 0.55 }, { k: 'crates', at: 0.75, d: -0.4 }] }, x: [{ k: 'cells', at: 0.5, d: 0, n: 2 }] },
+  forkMarket: { p: [[60, 0, 0], [100, 50, 0], [70, 0, 0], [230, -140, 0], [80, 0, 0], [60, 0, 0]], fork: { a: 0.08, b: 0.9, w: 5.4, kind: 'alley', sign: 'MARKET LANE', look: 'market', x: [{ k: 'cones', at: 0.2, d: -0.8, n: 4 }, { k: 'crates', at: 0.36, d: 0.75 }, { k: 'cells', at: 0.5, d: -0.2, n: 2 }, { k: 'crates', at: 0.62, d: -0.75 }, { k: 'cones', at: 0.7, d: 0.8, n: 4 }] }, x: [{ k: 'cells', at: 0.5, d: 0.6, n: 2 }] },
+  forkFly: { p: [[60, 0, 0], [120, 62, 0], [50, 0, 0], [230, -124, 0], [50, 0, 0], [120, 62, 0], [60, 0, 0]], fork: { a: 0.07, b: 0.94, w: 5.4, kind: 'deck', sign: 'FLYOVER', deck: [0.12, 0.34, 0.64, 6.5], x: [{ k: 'cells', at: 0.44, d: 0, n: 2 }] }, x: [{ k: 'cells', at: 0.5, d: 0, n: 2 }] },
+  forkIce: { p: [[60, 0, 0], [130, 56, 0], [240, -112, 0], [130, 56, 0], [60, 0, 0]], fork: { a: 0.08, b: 0.93, w: 7.5, kind: 'ice', sign: 'FROZEN LAKE', wave: 8, x: [{ k: 'cells', at: 0.33, d: 0.4, n: 2 }, { k: 'cells', at: 0.66, d: -0.4, n: 2 }] }, x: [{ k: 'cells', at: 0.5, d: 0.7, n: 2 }] },
   tunnel: { p: [[60, 0, 0], [240, 26, 0], [60, 0, 0]], tunnel: [0.16, 0.86] },
   bridge: { p: [[420, 0, 0]], bridge: [0.03, 0.97], x: [{ k: 'traffic', at: 0.15, n: 3, gap: 95 }] },
   bridgeBend: { p: [[120, 0, 6], [230, 48, 4], [120, 0, -10]], bridge: [0.04, 0.96] },
@@ -140,40 +149,40 @@ export const PALETTES = {
 // ---------------------------------------------------------------- tours
 export const TOURS = [
   { id: 'coast', name: 'Postcard Run', about: 'Beach to big city in one afternoon. Wide roads, kind bends.', seed: 11, need: 0, legs: [
-    ['coast', 'noon', 'straight sweep hop bend sweep forkDirt straight ess'],
-    ['farm', 'gold', 'sweep crest traffic bend forkDirt sweep hop tight'],
+    ['coast', 'noon', 'straight sweep hop bend sweep forkBeach straight ess'],
+    ['farm', 'gold', 'sweep crest traffic bend forkBarn sweep hop tight'],
     ['town', 'siesta', 'bend straight tight forkAlley ess straight tight sweep'],
     ['canyon', 'redrock', 'sweep leap ess forkJump tunnel bend sweep tight'],
     ['coast', 'sunset', 'long esses bridgeBend tight forkDirt hop hairpin sweep'],
-    ['city', 'night', 'traffic tight straight forkAlley ess tight long bend'],
+    ['city', 'night', 'traffic tight straight forkFly ess tight long bend'],
   ] },
   { id: 'peaks', name: 'High Country', about: 'Up through the timber, over the pass, down the other side.', seed: 27, need: 6, legs: [
     ['farm', 'sunrise', 'crest sweep ess traffic tight forkDirt crest bend'],
-    ['forest', 'autumn', 'esses hop climb forkJump tight sweep climb ess'],
-    ['snow', 'alpine', 'climb hairpinUp straight slick hairpinUp forkDirt climb tight'],
+    ['forest', 'autumn', 'esses hop climb forkLogs tight sweep climb ess'],
+    ['snow', 'alpine', 'climb hairpinUp straight slick hairpinUp forkIce climb tight'],
     ['snow', 'blizzard', 'slick tunnel hairpin pinch crest slick sweep hairpin'],
     ['forest', 'dusk', 'drop leap hairpinDown forkJump dive esses hop tight'],
     ['harbour', 'night', 'bridge tight ess chicane bridgeBend tight pinch hairpin'],
   ] },
   { id: 'diesel', name: 'Dust and Diesel', about: 'Freight country: hot rock, heavy traffic, no manners.', seed: 5, need: 14, legs: [
-    ['canyon', 'redrock', 'leap esses forkJump pinch tight tunnel hop hairpin'],
-    ['city', 'murk', 'traffic chicane tight traffic forkAlley ess tight straight'],
+    ['canyon', 'redrock', 'leap esses forkMine pinch tight tunnel hop hairpin'],
+    ['city', 'murk', 'traffic chicane tight traffic forkFly ess tight straight'],
     ['harbour', 'siesta', 'bridge chicane tight pinch bridgeBend ess hairpin traffic'],
-    ['farm', 'murk', 'traffic esses forkDirt hairpin crest chicane tight traffic'],
+    ['farm', 'murk', 'traffic esses forkBarn hairpin crest chicane tight traffic'],
     ['canyon', 'sunset', 'dive hairpin forkJump leap esses tunnel tight climb'],
-    ['town', 'dusk', 'tight ess forkAlley chicane hairpin tight forkAlley bend'],
+    ['town', 'dusk', 'tight ess forkAlley chicane hairpin tight forkMarket bend'],
   ] },
   { id: 'night', name: 'The Long Night', about: 'Everything, in the dark, until the sun comes up.', seed: 42, need: 24, legs: [
-    ['city', 'night', 'traffic tight esses traffic forkAlley chicane hairpin'],
+    ['city', 'night', 'traffic tight esses traffic forkFly chicane hairpin'],
     ['harbour', 'night', 'bridgeBend hairpin chicane bridge pinch tight ess'],
-    ['forest', 'night', 'esses forkJump hairpin leap climb tight hop hairpin'],
-    ['snow', 'aurora', 'slick hairpinUp pinch climb slick forkDirt hairpin tight'],
-    ['canyon', 'dusk', 'dive esses forkJump hairpin tunnel leap tight hairpin'],
-    ['coast', 'sunrise', 'esses bridgeBend hairpin forkDirt chicane tight hop hairpin long'],
+    ['forest', 'night', 'esses forkLogs hairpin leap climb tight hop hairpin'],
+    ['snow', 'aurora', 'slick hairpinUp pinch climb slick forkIce hairpin tight'],
+    ['canyon', 'dusk', 'dive esses forkMine hairpin tunnel leap tight hairpin'],
+    ['coast', 'sunrise', 'esses bridgeBend hairpin forkBeach chicane tight hop hairpin long'],
   ] },
 ];
 const DAY_PAL = { coast: ['noon', 'sunset', 'dusk', 'sunrise'], farm: ['gold', 'sunrise', 'murk', 'autumn'], town: ['siesta', 'dusk', 'sunset'], canyon: ['redrock', 'sunset', 'dusk'], forest: ['autumn', 'gold', 'dusk', 'night'], snow: ['alpine', 'blizzard', 'aurora'], harbour: ['siesta', 'night', 'dusk'], city: ['night', 'murk', 'dusk'] };
-const DAY_PHRASES = { any: ['straight', 'sweep', 'bend', 'tight', 'ess', 'esses', 'hairpin', 'hop', 'crest', 'chicane', 'pinch'], coast: ['forkDirt', 'bridgeBend', 'long'], farm: ['traffic', 'forkDirt', 'crest'], town: ['forkAlley', 'tight'], canyon: ['forkJump', 'leap', 'tunnel', 'dive'], forest: ['forkJump', 'climb', 'drop', 'leap'], snow: ['slick', 'climb', 'hairpinUp', 'forkDirt', 'tunnel'], harbour: ['bridge', 'bridgeBend', 'pinch'], city: ['traffic', 'forkAlley', 'chicane'] };
+const DAY_PHRASES = { any: ['straight', 'sweep', 'bend', 'tight', 'ess', 'esses', 'hairpin', 'hop', 'crest', 'chicane', 'pinch'], coast: ['forkBeach', 'forkDirt', 'bridgeBend', 'long'], farm: ['traffic', 'forkBarn', 'forkDirt', 'crest'], town: ['forkAlley', 'forkMarket', 'tight'], canyon: ['forkJump', 'forkMine', 'leap', 'tunnel', 'dive'], forest: ['forkLogs', 'forkJump', 'climb', 'drop', 'leap'], snow: ['slick', 'climb', 'hairpinUp', 'forkIce', 'tunnel'], harbour: ['bridge', 'bridgeBend', 'pinch'], city: ['traffic', 'forkFly', 'chicane'] };
 
 // A new tour for every date: six different places in a random order.
 export function dailyTour(rng, day) {
@@ -181,7 +190,7 @@ export function dailyTour(rng, day) {
   const legs = places.map((b) => {
     const own = DAY_PHRASES[b], list = [];
     for (let i = 0; i < 8; i++) { let q; do q = rng.next() < 0.42 ? rng.pick(own) : rng.pick(DAY_PHRASES.any); while (q === list[list.length - 1] || (q.startsWith('fork') && list.filter((x) => x.startsWith('fork')).length >= 1)); list.push(q); }
-    if (!list.some((x) => x.startsWith('fork')) && own.some((x) => x.startsWith('fork'))) list[4] = own.find((x) => x.startsWith('fork'));
+    if (!list.some((x) => x.startsWith('fork')) && own.some((x) => x.startsWith('fork'))) list[4] = rng.pick(own.filter((x) => x.startsWith('fork')));
     return [b, rng.pick(DAY_PAL[b]), list.join(' ')];
   });
   return { id: 'daily', name: "Today's Road", about: 'A new road every day, the same for everyone.', day, legs };

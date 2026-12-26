@@ -1,6 +1,6 @@
 // Draws the race with WebGL2: flat polygons at a low resolution, dithered down to few colours, then scaled up in whole pixels.
 import { DS, sample, place } from './track.js';
-import { PALETTES, PARTS, CARS } from './data.js';
+import { PHRASES, PALETTES, PARTS, CARS } from './data.js';
 import { buildWorld, box, quad, tri, rgb, BUCKET } from './world.js';
 
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x, mix = (a, b, t) => a + (b - a) * t;
@@ -137,14 +137,15 @@ export class Renderer {
 
   // ---------------------------------------------------------------- painted boards
   makeSigns() {
-    const gl = this.gl, c = document.createElement('canvas'); c.width = 1024; c.height = 1024; const g = c.getContext('2d'); this.uv = {};
-    const cell = (name, x, y, w, h, draw) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); draw(w, h); g.restore(); this.uv[name] = [x / 1024, y / 1024, (x + w) / 1024, (y + h) / 1024]; };
+    const gl = this.gl, c = document.createElement('canvas'); c.width = 1024; c.height = 2048; const g = c.getContext('2d'); this.uv = {};
+    const cell = (name, x, y, w, h, draw) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); draw(w, h); g.restore(); this.uv[name] = [x / 1024, y / 2048, (x + w) / 1024, (y + h) / 2048]; };
     const text = (t, x, y, size, font, col, max) => { g.fillStyle = col; g.font = `${size}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; const w = g.measureText(t).width; if (max && w > max) g.font = `${size * max / w}px ${font}`; g.fillText(t, x, y); };
     ADS.forEach((a, i) => cell('ad' + i, (i & 3) * 256, (i >> 2) * 126, 256, 124, (w, h) => { g.fillStyle = a[2]; g.fillRect(0, 0, w, h); g.fillStyle = a[3]; g.fillRect(0, h - 38, w, 5); text(a[0], w / 2, 48, 52, 'Racing', a[3], 236); text(a[1], w / 2, h - 16, 22, 'BarlowB', a[3], 236); }));
     PARTS.forEach((p, i) => cell('part' + i, (i % 4) * 256, 252 + (i >> 2) * 130, 256, 128, (w, h) => { g.fillStyle = p.color; g.fillRect(0, 0, w, h); g.fillStyle = '#fff1d6'; g.fillRect(0, 0, w, 8); g.fillRect(0, h - 8, w, 8); text(p.short, w / 2, h / 2 + 3, 72, 'Racing', '#fff1d6', 230); }));
     for (let i = 0; i < 7; i++) cell('gate' + i, (i & 3) * 256, 512 + (i >> 2) * 104, 256, 102, (w, h) => { g.fillStyle = '#26242c'; g.fillRect(0, 0, w, h); text(i === 5 ? 'FINISH' : i === 6 ? 'SHUT' : `GATE ${i + 1}`, w / 2, h / 2 + 4, 76, 'Racing', i === 6 ? '#ff6a4a' : '#fff1d6', 236); });
     for (let i = 0; i < 10; i++) cell('d' + i, i * 100, 722, 98, 140, (w, h) => { g.fillStyle = '#26242c'; g.fillRect(0, 0, w, h); text(String(i), w / 2, h / 2 + 6, 140, 'Racing', '#ffd257', 92); });
-    for (const [n, x, lab, dir] of [['forkL', 0, 'SHORT CUT', -1], ['forkR', 256, 'SHORT CUT', 1], ['jumpL', 512, 'BIG JUMP', -1], ['jumpR', 768, 'BIG JUMP', 1]]) cell(n, x, 866, 256, 128, (w, h) => { g.fillStyle = '#f3b62c'; g.fillRect(0, 0, w, h); g.fillStyle = '#26242c'; g.fillRect(6, 6, w - 12, 4); g.fillRect(6, h - 10, w - 12, 4); text(lab, w / 2, 42, 48, 'Racing', '#26242c', 226); g.save(); g.translate(w / 2, 88); g.scale(dir, 1); g.beginPath(); g.moveTo(-60, -9); g.lineTo(20, -9); g.lineTo(20, -24); g.lineTo(62, 0); g.lineTo(20, 24); g.lineTo(20, 9); g.lineTo(-60, 9); g.fill(); g.restore(); });
+    const cuts = Object.values(PHRASES).filter((p) => p.fork).map((p) => p.fork.sign).flatMap((lab) => [[lab, 'L', -1], [lab, 'R', 1]]);
+    for (const [i, [lab, way, dir]] of cuts.entries()) cell('cut' + lab + way, (i & 3) * 256, 1024 + (i >> 2) * 130, 256, 128, (w, h) => { g.fillStyle = '#f3b62c'; g.fillRect(0, 0, w, h); g.fillStyle = '#26242c'; g.fillRect(6, 6, w - 12, 4); g.fillRect(6, h - 10, w - 12, 4); text(lab, w / 2, 42, 48, 'Racing', '#26242c', 226); g.save(); g.translate(w / 2, 88); g.scale(dir, 1); g.beginPath(); g.moveTo(-60, -9); g.lineTo(20, -9); g.lineTo(20, -24); g.lineTo(62, 0); g.lineTo(20, 24); g.lineTo(20, 9); g.lineTo(-60, 9); g.fill(); g.restore(); });
     this.signTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.signTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   }
   // A board facing the traffic. off = metres in front of its middle, along the road.
@@ -271,7 +272,7 @@ export class Renderer {
       if (shut > 0) { this.board('gate6', o.x, o.y + 5.6, o.z, o.h, 9, 3.6, 0.7, 0, 1); }
       const y = o.y + 13.1; if (!shut) { const n = String(left), ww = 2.7; for (let k = 0; k < n.length; k++) this.board('d' + n[k], o.x, y, o.z, o.h, ww, 4, 1.36, w * 0.5 + (k - (n.length - 1) / 2) * ww, 1); } else this.board('d0', o.x, y, o.z, o.h, 2.7, 4, 1.36, w * 0.5, 1);
     });
-    for (const q of this.world.signs) { if (q.s < s - 10 || q.s > s + 480) continue; if (q.kind === 'gate') this.board('gate' + q.gate, q.x, q.y, q.z, q.h, q.w, q.tall, q.off, q.side, 1); else if (q.kind === 'part') this.board('part' + q.part, q.x, q.y, q.z, q.h, q.w, q.tall, q.off, 0, 1); else if (q.kind === 'fork') this.board((q.gap ? 'jump' : 'fork') + (q.dir > 0 ? 'R' : 'L'), q.x, q.y, q.z, q.h, q.w, q.tall, q.off, 0, 1); else this.board('ad' + q.ad, q.x, q.y, q.z, q.h, q.w, q.tall, 0, 0, 0); }
+    for (const q of this.world.signs) { if (q.s < s - 10 || q.s > s + 480) continue; if (q.kind === 'gate') this.board('gate' + q.gate, q.x, q.y, q.z, q.h, q.w, q.tall, q.off, q.side, 1); else if (q.kind === 'part') this.board('part' + q.part, q.x, q.y, q.z, q.h, q.w, q.tall, q.off, 0, 1); else if (q.kind === 'fork') this.board('cut' + q.name + (q.dir > 0 ? 'R' : 'L'), q.x, q.y, q.z, q.h, q.w, q.tall, q.off, 0, 1); else this.board('ad' + q.ad, q.x, q.y, q.z, q.h, q.w, q.tall, 0, 0, 0); }
     // Lane paint under the boards: three colours to aim for
     for (const q of tr.parts) if (near(q.s) && s < q.s + 5) for (let k = 0; k < 3; k++) { const w = sample(tr.P, q.s, 'wr'), col = rgb(PARTS[q.pick[k]].color), pt = (ss, dd) => { place(tr.P, ss, dd, o); return [o.x, o.y + 0.05, o.z]; }, c = (k - 1) * w * 0.667, h = w * 0.29; for (let e = 0; e < 5; e++) { const x = q.s - 62 + e * 13; quad(d, pt(x, c - h), pt(x + 4, c), pt(x + 8, c), pt(x + 4, c - h), col, 8); quad(d, pt(x, c + h), pt(x + 4, c), pt(x + 8, c), pt(x + 4, c + h), col, 8); } }
     for (const b of this.bits) if ((b.tum.s - s) > -30 && b.tum.s - s < 260) this.bit(b, race);

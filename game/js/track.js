@@ -68,7 +68,7 @@ export function buildTrack(tour) {
     for (const e of list || []) {
       const s = a + (b - a) * e.at, W = half || legs[li].B.w, d = (e.d || 0) * m * W;
       if (e.k === 'cells') for (let i = 0; i < e.n; i++) track.cells.push({ path, s: s + i * 14, d: clamp(d, -W + 1.4, W - 1.4), air: e.air || 0, back: 0 });
-      else if (e.k === 'ramp') track.ramps.push({ path, s, d, w: Math.min(e.w, W), len: 9, h: 1.7 });
+      else if (e.k === 'ramp') track.ramps.push({ path, s, d, w: Math.min(e.w, W), len: 11, h: 2.2 });
       else if (e.k === 'slick') track.slicks.push({ path, s, d, w: e.w, len: e.len });
       else if (e.k === 'rocks') track.blocks.push({ path, s, d, r: 1.5, model: 'rock', solid: true });
       else if (e.k === 'crates') track.blocks.push({ path, s, d, r: 1.2, model: 'crate', solid: false });
@@ -78,7 +78,7 @@ export function buildTrack(tour) {
   };
   for (const mk of marks) {
     extra(P, mk.ph.x, mk.a * DS, mk.b * DS, mk.m, mk.li);
-    if (mk.ph.fork) { const f = buildFork(P, mk, legs[mk.li]); if (f) { track.forks.push(f); extra(f.path, mk.ph.fork.x, 0, f.path.len, mk.m, mk.li, mk.ph.fork.w); } }
+    if (mk.ph.fork) { const f = buildFork(P, mk, legs[mk.li]); if (f) { track.forks.push(f); extra(f.path, mk.ph.fork.x, 0, f.path.len, mk.m, mk.li, mk.ph.fork.w); if (f.path.cliff) track.ramps.push({ path: f.path, s: f.path.cliff * DS - 16, d: 0, w: f.w, len: 11, h: 2.2 }); } }
   }
   legs.forEach((L, i) => {
     L.s1 = L.to * DS - 60; const next = legs[i + 1]; if (next) next.s0 = L.s1;
@@ -109,13 +109,14 @@ function racingLine(p, w) {
 // The short way through a fork: a smooth curve from one side of the road to the same side further on.
 function buildFork(P, mk, leg) {
   const f = mk.ph.fork, L = mk.b - mk.a, ia = mk.a + Math.round(L * f.a), ib = mk.a + Math.round(L * f.b);
-  const side = -mk.m, bw = f.w, W = leg.B.w, off = side * (W - bw);
+  const side = -mk.m, bw = f.w, W = leg.B.w, off = side * (W - bw), wave = f.wave || 0;
   const at = (i, d) => ({ x: P.x[i] - Math.cos(P.h[i]) * d, z: P.z[i] + Math.sin(P.h[i]) * d, y: P.y[i], tx: Math.sin(P.h[i]), tz: Math.cos(P.h[i]) });
   const A = at(ia, off), B = at(ib, off), D = Math.hypot(B.x - A.x, B.z - A.z);
   const pts = []; let len = 0;
   for (let i = 0; i <= 400; i++) {
     const t = i / 400, t2 = t * t, t3 = t2 * t, a = 2 * t3 - 3 * t2 + 1, b = t3 - 2 * t2 + t, c = -2 * t3 + 3 * t2, e = t3 - t2;
     const q = { x: a * A.x + b * D * A.tx + c * B.x + e * D * B.tx, z: a * A.z + b * D * A.tz + c * B.z + e * D * B.tz, y: A.y + (B.y - A.y) * (3 * t2 - 2 * t3) };
+    if (wave) { const dx = (6 * t2 - 6 * t) * A.x + (3 * t2 - 4 * t + 1) * D * A.tx + (6 * t - 6 * t2) * B.x + (3 * t2 - 2 * t) * D * B.tx, dz = (6 * t2 - 6 * t) * A.z + (3 * t2 - 4 * t + 1) * D * A.tz + (6 * t - 6 * t2) * B.z + (3 * t2 - 2 * t) * D * B.tz, l = Math.hypot(dx, dz) || 1, o = wave * Math.sin(t * 4 * Math.PI) * Math.sin(t * Math.PI) ** 2; q.x -= dz / l * o; q.z += dx / l * o; }
     if (i) len += Math.hypot(q.x - pts[i - 1].x, q.z - pts[i - 1].z); q.s = len; pts.push(q);
   }
   const n = Math.floor(len / DS) + 1, S = []; let j = 0;
@@ -129,6 +130,9 @@ function buildFork(P, mk, leg) {
   if (b - a < 20) return null;
   const widen = (from, to) => { for (let q = from; q !== to; q += Math.sign(to - from)) { const e = lat[q]; const arr = side > 0 ? P.wr : P.wl, sa = side > 0 ? P.sr : P.sl; for (let i = e.i - 1; i <= e.i + 1; i++) { arr[i] = Math.max(arr[i], e.d * side + bw); if (q >= a - 8 || q <= b + 8) sa[i] = Math.min(sa[i], 3); } } };
   widen(0, a); widen(n - 1, b);
+  // The way in, seen from the main road: where the short cut's middle is and which way it heads, metre by metre until they part.
+  const lead = { s: ia * DS, d: [], h: [] };
+  for (let i = ia, q = 0; i <= lat[a].i + 3; i++) { while (q < n - 2 && lat[q].i < i) q++; const e = S[q], g = S[q + 1]; let dh = Math.atan2(g.x - e.x, g.z - e.z) - P.h[i]; dh -= Math.round(dh / (2 * Math.PI)) * 2 * Math.PI; lead.d.push(lat[q].d); lead.h.push(-dh); }
   const m = b - a + 1, path = makePath(m);
   for (let i = 0; i < m; i++) {
     const q = S[a + i], q0 = S[Math.max(0, a + i - 1)], q1 = S[Math.min(n - 1, a + i + 1)];
@@ -145,9 +149,14 @@ function buildFork(P, mk, leg) {
   const base = P.h[lat[a].i]; let turn = Math.round((base - path.h[0]) / (2 * Math.PI)) * 2 * Math.PI; for (let i = 0; i < m; i++) { if (i) { let dh = path.h[i] + turn - path.h[i - 1]; while (dh > Math.PI) { turn -= 2 * Math.PI; dh -= 2 * Math.PI; } while (dh < -Math.PI) { turn += 2 * Math.PI; dh += 2 * Math.PI; } } path.h[i] += turn; }
   // How far along the race a car on the short way is: evenly from where the roads part to where they meet. (main is the nearest piece of the big road, which jumps.)
   path.prog = new Float32Array(m); for (let i = 0; i < m; i++) path.prog[i] = (lat[a].i + (lat[b].i - lat[a].i) * i / (m - 1)) * DS;
-  path.kind = f.kind;
+  path.kind = f.kind; path.look = f.look || ''; path.lift = new Float32Array(m);
+  const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+  if (f.rollers) for (let i = 0; i < m; i++) { const s = i * DS, e = smooth(Math.min(s, (m - 1) * DS - s) / 60); path.y[i] += f.rollers[0] * e * (1 - Math.cos(s / f.rollers[1] * 2 * Math.PI)); }
+  if (f.deck) { const [u0, u1, u2, up] = f.deck, end = Math.round(m * u2 / 2) * 2; path.cliff = end; for (let i = 0; i < m; i++) { const q = i <= end ? up * smooth((i / m - u0) / (u1 - u0)) : 0; path.lift[i] = q; path.y[i] += q; if (q > 0.3) path.flag[i] |= 2; } }
+  if (f.roof) for (let i = Math.round(m * f.roof[0] / 2) * 2; i < m * f.roof[1]; i++) path.flag[i] |= 1;
+  for (let i = 0; i < m; i++) { if (path.flag[i]) path.sl[i] = path.sr[i] = 0.7; const i0 = Math.max(0, i - 1), i1 = Math.min(m - 1, i + 1); path.g[i] = (path.y[i1] - path.y[i0]) / ((i1 - i0) * DS); }
   if (f.gap) { path.gap = [path.len * 0.33, path.len * 0.33 + 24]; } // a ditch to fly over
-  return { path, side, kind: f.kind, w: bw, sA: ia * DS, sS: lat[a].i * DS, dS: lat[a].d, sM: lat[b].i * DS, dM: lat[b].d, sB: ib * DS, saves: (lat[b].i - lat[a].i) * DS - path.len, leg: mk.li };
+  return { path, side, lead, sign: f.sign, kind: f.kind, w: bw, sA: ia * DS, sS: lat[a].i * DS, dS: lat[a].d, sM: lat[b].i * DS, dM: lat[b].d, sB: ib * DS, saves: (lat[b].i - lat[a].i) * DS - path.len, leg: mk.li };
 }
 
 // ---------------------------------------------------------------- reading a path

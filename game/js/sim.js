@@ -108,7 +108,7 @@ export class Race {
     c.rough = !c.air && over > 0.3;
     const grassy = 1 - (1 - this.cls.rough) * (tough === 'rough' ? 0.3 : tough === 'fragile' ? 1.25 : 1) * Math.pow(0.62, c.mods.springs);
     let grip = c.def.grip * (1 + c.mods.tyres * 0.07) * (snow ? 0.94 : 1), topK = 1;
-    if (p.kind === 'dirt') { const soft = (tough === 'rough' ? 0.2 : 1) * Math.pow(0.6, c.mods.springs); topK *= 1 - (1 - T.dirt) * soft; grip *= 1 - (1 - T.dirtGrip) * soft; }
+    const under = T.surface[p.kind]; if (under) { const soft = (tough === 'rough' ? 0.2 : 1) * Math.pow(0.6, c.mods.springs); topK *= 1 - (1 - under[0]) * soft; grip *= 1 - (1 - under[1]) * soft; }
     if (c.rough) { topK *= grassy; grip *= 0.86; c.log.rough += dt; }
     if (c.slick && !c.air) grip *= 0.42;
     if (c.loose > 0) grip *= 0.6; // the tyres have let go
@@ -135,8 +135,11 @@ export class Race {
     // The nose and the way the car really goes: th is the way it goes, measured from the road.
     const ds = c.v * Math.cos(c.th) / Math.max(0.35, 1 - k * c.d) * dt;
     const hold = c.air && c.airT > 0.12 ? 0 : T.follow;
-    c.th += yaw * dt - k * ds * (1 - hold);
-    if (!c.drift && Math.abs(want) < 0.08) c.th -= c.th * 1.5 * dt; // hands off: the car settles along the road
+    // On the outside lane that leads into a short cut, the help with steering follows the short cut, unless the wheel is turned away from it.
+    const aim = p === this.track.P && !c.air ? this.leadIn(c, want) : null, pull = aim ? aim.pull : 0;
+    c.th += yaw * dt - k * ds * (1 - hold * (1 - pull));
+    if (!c.drift && Math.abs(want) < 0.08) c.th -= (c.th - (aim ? aim.th * pull : 0)) * (1.5 + 2 * pull) * dt; // hands off: the car settles along the road
+    else if (pull && !c.drift) c.th += clamp(aim.th - c.th, -0.5, 0.5) * aim.firm * pull * dt;
     c.th = clamp(c.th, -1.15, 1.15);
 
     // Speed
@@ -161,15 +164,19 @@ export class Race {
     // Height: roads fall away, ramps throw you
     const pitch = g; let ground = yr;
     if (c.path.gap && c.s > p.gap[0] && c.s < p.gap[1]) ground = yr - 14;
+    const ramp = this.rampAt(c, yr), climb = ramp ? ramp.h / ramp.len : 0; if (ramp) ground = yr + (c.s - ramp.s) * climb;
+    if (c.ramp && !ramp && c.s >= c.ramp.s + c.ramp.len && c.ramp.path === p && !c.air) { // off the lip
+      c.y = Math.max(c.y, yr + c.ramp.h); c.vy = (g + T.ramp) * c.v * Math.cos(c.th); c.air = true; c.airT = 0; if (c.drift) this.endDrift(c, true); this.say('jump', c); }
+    c.ramp = ramp;
     c.vy -= T.gravity * dt; c.y += c.vy * dt;
     const onRoad = c.y <= ground + 0.001;
     if (onRoad) {
       if (c.air) this.land(c);
-      c.y = ground; c.vy = g * c.v * Math.cos(c.th); c.air = false; c.airT = 0;
+      c.y = ground; c.vy = (g + climb) * c.v * Math.cos(c.th); c.air = false; c.airT = 0;
       if (ground < yr - 5) { c.fallT = 1.25; c.hidden = true; c.drift = 0; c.burning = false; this.say('ditch', c); c.log.hits++; }
     } else { c.air = c.y > ground + 0.12 || c.air; if (c.air) c.airT += dt; }
     if (c.trick) c.trick += dt;
-    c.pitch += ((c.air ? clamp(c.vy / Math.max(20, c.v), -0.5, 0.5) : pitch) - c.pitch) * Math.min(1, 10 * dt);
+    c.pitch += ((c.air ? clamp(c.vy / Math.max(20, c.v), -0.5, 0.5) : pitch + climb) - c.pitch) * Math.min(1, 10 * dt);
 
     // The body leans and slides: only for the eye
     const lean = c.drift ? c.drift * (0.34 + 0.2 * c.steer * c.drift) : c.steer * 0.07;
@@ -179,8 +186,25 @@ export class Race {
     this.changePath(c); this.unstick(c, dt);
   }
 
+  // The ramp under a car. Whoever comes at its side is held off by it instead of being lifted on top.
+  rampAt(c, yr) {
+    for (const r of this.track.ramps) if (r.path === c.path && c.s >= r.s && c.s < r.s + r.len) {
+      const e = c.d - r.d; if (Math.abs(e) >= r.w + 0.5) return null;
+      if (c.ramp !== r && c.y < yr + (c.s - r.s) / r.len * r.h - 0.8) { c.d = r.d + Math.sign(e || 1) * (r.w + 0.5); c.th *= 0.4; return null; }
+      return r;
+    }
+    return null;
+  }
   // Seconds until the wheels touch the road again, if it goes on as it does here.
   airLeft(c) { const g = sample(c.path, c.s, 'g') * c.v, up = c.vy - g, h = Math.max(0, c.y - sample(c.path, c.s, 'y')); return (up + Math.sqrt(Math.max(0, up * up + 2 * T.gravity * h))) / T.gravity; }
+  leadIn(c, want) {
+    for (const f of this.track.forks) if (c.s >= f.lead.s && c.s < f.sS + 9) {
+      const L = f.lead, i = clamp(Math.round((c.s - L.s) / DS), 0, L.d.length - 1), x = (c.d - L.d[i]) * f.side, turn = want * f.side; if (turn < -0.2 || x < -f.w - 1) return null;
+      const lane = turn > 0.2 ? 1 : clamp((x + f.w * 0.6) / (f.w * 0.6), 0, 1); if (!lane) return null;
+      const o = this.aimed || (this.aimed = {}); o.th = clamp(L.h[i] - clamp(x, -4, 4) * 0.03 * f.side, -0.9, 0.9); o.pull = lane; o.firm = 1.1 + 4 * clamp(x / f.w + 0.2, 0, 1); return o;
+    }
+    return null;
+  }
   tier(c) { return c.charge >= T.tiers[2] ? 3 : c.charge >= T.tiers[1] ? 2 : c.charge >= T.tiers[0] ? 1 : 0; }
   endDrift(c, good) {
     const n = this.tier(c);
@@ -243,10 +267,6 @@ export class Race {
     const tr = this.track, p = c.path, s0 = c.s - ds;
     c.slick = false;
     for (const q of tr.slicks) if (q.path === p && Math.abs(c.s - q.s) < q.len / 2 && Math.abs(c.d - q.d) < q.w) c.slick = true;
-    if (!c.air) for (const r of tr.ramps) if (r.path === p && c.s >= r.s && s0 < r.s + r.len && Math.abs(c.d - r.d) < r.w + 0.5) {
-      c.y = Math.max(c.y, sample(p, c.s, 'y') + clamp((c.s - r.s) / r.len, 0, 1) * r.h);
-      if (c.s >= r.s + r.len) { c.vy = sample(p, c.s, 'g') * c.v + c.v * T.ramp; c.air = true; c.airT = 0; if (c.drift) this.endDrift(c, true); this.say('jump', c); } else c.vy = Math.max(c.vy, 0);
-    }
     for (const q of tr.cells) if (q.path === p && this.time > q.back && Math.abs(q.s - c.s) < 2.2 && Math.abs(q.d - c.d) < 1.9 && Math.abs(c.y - sample(p, c.s, 'y') - q.air) < 2.6) { q.back = this.time + 1.6; this.fill(c, T.cell); c.log.cells++; this.say('cell', c, { cell: q.i }); }
     for (const b of this.blocks) if (b.path === p && !b.hit && Math.abs(b.s - c.s) < 26) {
       const a = b.s - c.s, e = b.d - c.d;
@@ -273,10 +293,10 @@ export class Race {
       for (const f of tr.forks) if (c.s >= f.sS && c.s < f.sS + 9 && c.lastFork !== f) {
         c.lastFork = f; const edge = Math.abs(f.dS) - f.w - 0.7, x = c.d * f.side;
         if (x > edge) {
-          if (x < edge + 1.2) { this.say('crash', c); c.v *= 0.6; c.log.hits++; }
+          if (x < edge + 0.7) { this.say('crash', c); c.v *= 0.75; c.log.hits++; }
           const o = place(tr.P, c.s, c.d, {}), q = project(f.path, o.x, o.z, 2), hb = sample(f.path, clamp(q.s, 0, f.path.len), 'h');
           c.th += hb - o.h; c.path = f.path; c.s = clamp(q.s, 0, 20); c.d = q.d; c.fork = f; c.log.cuts++; this.say('fork', c);
-        } else if (x > edge - 1.2) { this.say('crash', c); c.v *= 0.6; c.d = f.side * (edge - 1.2); c.log.hits++; }
+        } else if (x > edge - 0.7) { this.say('crash', c); c.v *= 0.75; c.d = f.side * (edge - 0.7); c.log.hits++; }
       }
     } else if (c.s >= c.path.len - 0.01) {
       const f = c.fork, o = place(c.path, c.s, c.d, {}), q = project(tr.P, o.x, o.z, f.sM);
