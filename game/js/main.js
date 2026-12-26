@@ -22,7 +22,7 @@ const daily = (() => { const d = day(); let n = [...d].reduce((a, c) => (a * 31 
 const tourBy = (id) => (id === 'daily' ? daily : TOURS.find((t) => t.id === id)) || TOURS[0];
 const maps = {}, MAPC = { coast: '#4aa3c7', farm: '#d9a32c', town: '#c96f3a', canyon: '#c23b2a', forest: '#5f8f3f', snow: '#9db7cc', harbour: '#2d4f7c', city: '#7a4bb0' };
 const map = (t) => { if (!maps[t.id]) maps[t.id] = UI.mapOf(buildTrack(t), t.legs.map((l) => MAPC[l[0]])); };
-const TIPS = ['Gold signs mark short cuts. Shorter, rougher.', 'Sit right behind a car and it pulls you along.', 'Save some nitro for the last 300 metres before a gate.', 'A car that is burning nitro can spin you. Move over, or burn too.', 'Hold the slide until the sparks turn red.', 'Heavy cars win every shoving match.', 'Swerve into a car near the edge and it goes off the road.', 'Damage lasts until the next gate. Get through and your car is whole again.', 'Every rival you wreck is one fewer in front of the gate.', 'Spinning? Steer the other way to catch it.', 'Press Space in the air for a trick.', `Coming through the first gate ${nth(SLOTS[0])} is as good as coming through first.`];
+const TIPS = ['Gold signs mark short cuts. Shorter, rougher.', 'Sit right behind a car and it pulls you along.', 'Save some nitro for the last 300 metres before a gate.', 'Hit a car at full speed on nitro and it flips. An angry rival can do it to you: move over, or burn too.', 'Hold the slide until the sparks turn red.', 'Heavy cars win every shoving match.', 'Swerve into a car near the edge and it goes off the road.', 'Damage lasts until the next gate. Get through and your car is whole again.', 'Every rival you wreck is one fewer in front of the gate.', 'Spinning? Steer the other way to catch it.', 'Press Space in the air for a trick.', `Coming through the first gate ${nth(SLOTS[0])} is as good as coming through first.`];
 
 // ---------------------------------------------------------------- screens
 function show(name) { screen = name; document.body.dataset.screen = name; box = ''; dirty = true; ui.innerHTML = ''; In.clear(); $('#touch').hidden = !(name === 'race' && In.touch.on); }
@@ -127,6 +127,8 @@ function events() {
       case 'crate': S('wood0', e.r > 1 ? 0.8 : 0.35, e.r > 1 ? 1 : 1.5); for (let i = 0; i < (e.r > 1 ? 9 : 3); i++) R.puff(e.x, e.y + 1, e.z, (Math.random() - 0.5) * 14, 4 + Math.random() * 7, (Math.random() - 0.5) * 14, 0.22, 0.7, e.r > 1 ? [186, 128, 74] : [240, 110, 34], { fall: 24 }); break;
       case 'over': hit(0.95); dust(c, 16); spark(c, 12, e.side); if (D < 200 && !e.me) hud.feed.push({ text: e.by === me.i ? `You knocked ${c.name} off the road` : e.by >= 0 ? `${race.cars[e.by].name} knocked ${c.name} off the road` : `${c.name} went off the road`, t: 0, life: 4, c: e.by === me.i ? HC.GOLD : undefined });
         if (e.by === me.i) { shake = Math.max(shake, 0.5); hud.say(c.name.toUpperCase() + ' IS OFF THE ROAD', { slot: 1, style: 'mid', c: HC.GOLD, life: 1.5 }); sound.play('part', 0.5, 1.2); } if (e.me) { shake = 1; hud.say('OFF THE ROAD', { slot: 1, style: 'mid', c: HC.RED, life: 1.6 }); sound.play('out', 0.5, 1.2); } break;
+      case 'flip': hit(1); dust(c, 10); spark(c, 22); shed(c, 4, 20); if (D < 200 && !e.me) hud.feed.push({ text: e.by === me.i ? `You flipped ${c.name}` : `${race.cars[e.by].name} flipped ${c.name}`, t: 0, life: 4, c: e.by === me.i ? HC.GOLD : undefined });
+        if (e.by === me.i) { shake = Math.max(shake, 0.6); hud.say('FLIPPED ' + c.name.toUpperCase(), { slot: 1, style: 'mid', c: HC.GOLD, life: 1.5 }); sound.play('part', 0.5, 1.2); } if (e.me) { shake = 1; hud.say(race.cars[e.by].name.toUpperCase() + ' FLIPPED YOU', { slot: 1, style: 'mid', c: HC.RED, life: 1.6 }); sound.play('out', 0.5, 1.2); } break;
       case 'splash': S('boom', 0.8, 1.5); for (let i = 0; i < 26; i++) R.puff(e.x + (Math.random() - 0.5) * 3, e.y + 0.3, e.z + (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 9, 6 + Math.random() * 10, (Math.random() - 0.5) * 9, 0.4, 0.9, [226, 242, 246], { fall: 20 }); break;
       case 'back': if (e.me) { cam.fresh = true; if (e.stuck) hud.say('BACK ON THE ROAD', { slot: 1, style: 'mid', life: 1.2 }); } break;
       case 'ditch': S('boom', 0.8, 0.8); if (e.me) hud.say('INTO THE DITCH', { slot: 1, style: 'mid', c: HC.RED, life: 1.2 }); dust(c, 14); break;
@@ -190,9 +192,11 @@ function trails(dt) {
 }
 
 // ---------------------------------------------------------------- camera
+const camO = {};
 function camera(dt, a) {
   const me = race.player, C = R.cam, lead = screen !== 'race'; let c = me;
   if (lead) { cam.t = (cam.t || 0) + dt; if (!cam.who || !cam.who.alive || cam.t > 11) { cam.t = 0; cam.who = race.order[Math.floor(Math.random() * Math.min(9, race.order.length))]; cam.shot = ((cam.shot || 0) + 1) % 3; cam.fresh = true; } c = cam.who; }
+  if (cam.was && !c.tum) cam.fresh = true; cam.was = !!c.tum; // put back on the road: straight behind the car, at once
   const x = mix(c.px, c.x, a), y = mix(c.py, c.y, a), z = mix(c.pz, c.z, a), go = c.tum ? cam.yaw + dt * 0.5 : c.o.h - c.th, k = cam.fresh ? 1 : Math.min(1, dt * (c.air ? 3 : 7.5));
   let d = go - cam.yaw; d -= Math.round(d / 6.28318) * 6.28318; cam.yaw += d * k; if (Math.abs(cam.yaw) > 60) cam.yaw -= Math.sign(cam.yaw) * 50.26548;
   const wantY = y, dy = wantY - cam.y; cam.y += dy * (cam.fresh ? 1 : Math.min(1, dt * (c.air && dy > 0 && !lead ? 5 : Math.abs(dy) > 2 ? 14 : 9))); // in a jump the camera lags, so you see the car go up
@@ -207,6 +211,8 @@ function camera(dt, a) {
   if (ended < 0) { cam.res = Math.min(1, (cam.res || 0) + dt * 3); pitch -= 0.44 * cam.res; up += 2.2 * cam.res; back += 4 * cam.res; } else cam.res = 0;
   if (!lead && race.over && race.winner === me) { yaw += Math.PI + Math.sin(performance.now() / 2600) * 0.5; back = 8 + cam.res * 4; up = 2.4 + cam.res * 3; pitch = -0.06 - cam.res * 0.48; }
   C.yaw = yaw; C.x = x - Math.sin(yaw) * back + jx - Math.cos(cam.yaw) * cam.side; C.z = z - Math.cos(yaw) * back + Math.sin(cam.yaw) * cam.side; C.y = cam.y + up + jy; C.pitch = pitch; C.roll = cam.roll; C.fov = lead ? 1.05 : cam.fov;
+  // A tumbling car in town: the camera stays over the road and turns to the car, or it would end up inside a house.
+  if (c.tum && !lead) { const i = clamp(Math.round((c.s - back * Math.cos(c.o.h - yaw)) / DS), 0, c.path.n - 1), B = track.legs[c.path.leg[i]].B; if (B.houses || B.towers) { const o = place(c.path, i * DS, 0, camO), K = Math.cos(o.h), S = Math.sin(o.h), d = (C.z - o.z) * S - (C.x - o.x) * K, e = clamp(d, 1.5 - c.path.wl[i], c.path.wr[i] - 1.5) - d; if (e) { C.x -= K * e; C.z += S * e; C.yaw = Math.atan2(x - C.x, z - C.z); } } }
   // On the title the page covers the left: aim so that the race sits on the right
   if (screen === 'title') C.yaw += 0.3;
   const sAt = clamp(c.path.kind ? sample(c.path, c.s, 'main') : c.s, 0, track.len); const back2 = clamp(c.s - (look ? -back : back), 0, c.path.len), ground = c.tum && c.tum.edge && race.ground ? Math.max(race.ground(C.x, C.z) ?? -1e9, race.water(C.x, C.z) ?? -1e9) : sample(c.path, back2, 'y'); if (C.y < ground + 1.5) C.y = ground + 1.5;
