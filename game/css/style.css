@@ -77,6 +77,7 @@ kbd { font: 700 .92em Barlow, sans-serif; background: var(--ink); color: var(--c
 /* Boxes over the race */
 .veil { position: absolute; inset: 0; background: rgb(38 36 44 / .55); display: flex; align-items: center; justify-content: center; }
 .box { background: var(--cream); width: calc(var(--u) * 52); max-height: 94vh; overflow: auto; padding: calc(var(--u) * 2.2) calc(var(--u) * 3); border-top: calc(var(--u) * .9) solid var(--red); }
+.box.wide { width: calc(var(--u) * 74); padding: calc(var(--u) * 1.5) calc(var(--u) * 3) calc(var(--u) * 1.7); } .box.wide h2 { font-size: calc(var(--u) * 3.2); margin-bottom: calc(var(--u) * .6); } .box.wide p { margin-bottom: calc(var(--u) * .7); } .box.wide .keys { gap: calc(var(--u) * .5) calc(var(--u) * 1.6); } .box.wide .btns { margin-top: calc(var(--u) * 1); }
 .box h2 { font-size: calc(var(--u) * 4); color: var(--red); margin-bottom: calc(var(--u) * 1.2); }
 .box p { margin-bottom: calc(var(--u) * 1); }
 .box .btns { display: flex; gap: calc(var(--u) * 1); margin-top: calc(var(--u) * 1.8); flex-wrap: wrap; padding-left: calc(var(--u) * .5); }

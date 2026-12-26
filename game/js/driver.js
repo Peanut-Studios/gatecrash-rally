@@ -12,7 +12,7 @@ export function think(c, race, dt) {
   // Pace: a rival's own, plus a gentle pull toward the player so that there is always somebody to race.
   if (!c.me) {
     const lead = clamp((c.prog - race.player.prog) / 260, -1, 1), alive = race.player.alive ? 1 : 0;
-    A.pace = cls.pace * (0.955 + 0.075 * A.skill) * (1 - alive * lead * (lead > 0 ? 0.045 : 0.03));
+    A.pace = cls.pace * (1 - cls.ease * Math.max(0, 1 - race.leg / 3)) * (0.955 + 0.075 * A.skill) * (1 - alive * lead * (lead > 0 ? 0.045 : 0.03));
   }
   const kAt = (x) => sample(p, clamp(c.s + x, 0, p.len), 'kl'); // how the quick line bends
   const at = Math.min(p.n - 1, Math.max(0, Math.round(c.s / DS))), W = main ? tr.legs[p.leg[at]].B.w + p.xw[at] : p.wl[0];

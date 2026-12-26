@@ -143,6 +143,8 @@ function buildFork(P, mk, leg) {
   for (let i = 0; i < m; i++) { const i0 = Math.max(0, i - 1), i1 = Math.min(m - 1, i + 1); let dh = path.h[i1] - path.h[i0]; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI; path.k[i] = -dh / ((i1 - i0) * DS); path.g[i] = (path.y[i1] - path.y[i0]) / ((i1 - i0) * DS); }
   // Headings run on without jumps of a full turn.
   const base = P.h[lat[a].i]; let turn = Math.round((base - path.h[0]) / (2 * Math.PI)) * 2 * Math.PI; for (let i = 0; i < m; i++) { if (i) { let dh = path.h[i] + turn - path.h[i - 1]; while (dh > Math.PI) { turn -= 2 * Math.PI; dh -= 2 * Math.PI; } while (dh < -Math.PI) { turn += 2 * Math.PI; dh += 2 * Math.PI; } } path.h[i] += turn; }
+  // How far along the race a car on the short way is: evenly from where the roads part to where they meet. (main is the nearest piece of the big road, which jumps.)
+  path.prog = new Float32Array(m); for (let i = 0; i < m; i++) path.prog[i] = (lat[a].i + (lat[b].i - lat[a].i) * i / (m - 1)) * DS;
   path.kind = f.kind;
   if (f.gap) { path.gap = [path.len * 0.33, path.len * 0.33 + 24]; } // a ditch to fly over
   return { path, side, kind: f.kind, w: bw, sA: ia * DS, sS: lat[a].i * DS, dS: lat[a].d, sM: lat[b].i * DS, dM: lat[b].d, sB: ib * DS, saves: (lat[b].i - lat[a].i) * DS - path.len, leg: mk.li };
@@ -168,7 +170,7 @@ export function project(p, x, z, s) {
   for (let i = 0; i < 6; i++) { place(p, s, 0, o); const dx = x - o.x, dz = z - o.z, f = dx * Math.sin(o.h) + dz * Math.cos(o.h); d = -dx * Math.cos(o.h) + dz * Math.sin(o.h); s += f / Math.max(0.3, 1 - sample(p, clamp(s, 0, p.len), 'k') * d); if (Math.abs(f) < 0.001) break; }
   return { s, d };
 }
-export const progress = (p, s) => p.kind ? sample(p, s, 'main') : s;
+export const progress = (p, s) => p.kind ? sample(p, s, 'prog') : s;
 
 // Tests and the daily road use this: two stretches of road must never share the same ground.
 export function overlaps(track, room = 30) {

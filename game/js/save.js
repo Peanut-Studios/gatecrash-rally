@@ -7,6 +7,8 @@ export class Save {
   wipe() { const opt = this.d.opt; this.d = fresh(); this.d.opt = opt; this.store(); }
   // best[tour][level] = best place, 1 is a win
   place(tour, level) { return this.d.best[tour]?.[level] || 0; }
+  // A race left early: the gates still count, the place does not.
+  leave(gates) { this.d.races++; this.d.gates += gates; this.store(); }
   finish(tour, level, rank, gates, day) {
     const d = this.d; d.races++; d.gates += gates; if (rank === 1) d.wins++;
     if (tour === 'daily') { if (!d.daily || d.daily.day !== day || rank < d.daily.rank) d.daily = { day, rank, level }; } else { const b = d.best[tour] = d.best[tour] || {}; if (!b[level] || rank < b[level]) b[level] = rank; }
