@@ -83,7 +83,7 @@ export class Hud {
     // Speed and nitro
     const x = W - 352, y = H - 108, tank = race.tank(me), k = clamp(me.nitro / tank, 0, 1), ready = me.nitro >= T.minBurn;
     this.rect(x, y, 276, 86, INK, 0.82, 14); this.text('big', Math.round(me.v * KMH), x + 164, y + 22, CREAM, 1); this.text('small', 'km/h', x + 172, y + 43, CREAM, 0, 0.7);
-    this.text('small', me.burning ? 'BURNING' : ready ? 'NITRO' : 'EMPTY', x + 262, y + 14, me.burning ? GOLD : ready ? CREAM : [0.6, 0.56, 0.6], 1);
+    this.text('small', me.burning ? 'BURNING' : ready ? 'NITRO' : k > 0.02 ? 'TOO LOW' : 'EMPTY', x + 262, y + 14, me.burning ? GOLD : ready ? CREAM : [0.6, 0.56, 0.6], 1);
     const bars = 14; for (let i = 0; i < bars; i++) { const on = k * bars > i + 0.25; this.rect(x + 16 + i * 17.4, y + 62, 14, 14, on ? (me.burning ? (Math.floor(race.time * 20 + i) & 1 ? CREAM : GOLD) : [0.23, 0.73, 0.78]) : [0.32, 0.3, 0.36], 1, 3); }
     // Damage: the car from above, each side coloured by how badly it is bent
     this.hurt = Math.max(0, (this.hurt || 0) - dt * 1.6); const dx = x - 100, dm = Math.round(Math.min(100, me.dmg)), bad = dm >= 75, tone = (v) => v < 0.12 ? [0.42, 0.4, 0.46] : v < 0.45 ? GOLD : v < 0.8 ? [0.95, 0.5, 0.18] : RED, dn = me.dent, blink = bad && Math.floor(race.time * 6) & 1;
@@ -95,7 +95,13 @@ export class Hud {
     // Parts bolted on
     let px = 26; for (const p of PARTS) { const n = me.mods[p.id]; if (!n) continue; const s = p.short + (n > 1 ? ' x' + n : ''), w = this.width('small', s) + 18; this.rect(px, H - 50, w, 26, hex(p.color), 0.95, 5); this.text('small', s, px + 10, H - 37, CREAM); px += w + 8; }
     // Somebody is coming to ram you
-    let warned = -999; if (alive) for (const c of race.order) if (c !== me && c.path === me.path && c.burning) { const back = me.s - c.s; if (back > 3 && back < 42) { const xx = W / 2 + clamp((c.d - me.d) * 34, -330, 330); if (Math.abs(xx - warned) < 130) continue; warned = xx; const a = 0.55 + 0.45 * Math.sin(race.time * 26); this.rect(xx - 58, H - 30, 116, 22, RED, a, 5); this.text('small', 'BEHIND YOU', xx, H - 19, CREAM, 0.5, 1); } }
+    let warned = -999, warns = 0; if (alive) for (const c of race.order) if (c !== me && c.path === me.path && c.burning) { const back = me.s - c.s; if (back > 3 && back < 42) { const xx = W / 2 + clamp((c.d - me.d) * 34, -330, 330); if (warns && Math.abs(xx - warned) < 250) continue; if (++warns > 2) break; warned = xx;
+      const a = 0.7 + 0.3 * Math.sin(race.time * 26), g = 1 - clamp((back - 5) / 37, 0, 1), w = 150 + g * 70, yy = xx + w / 2 > dx - 12 ? H - 160 : H - 46; this.rect(xx - w / 2, yy, w, 38, RED, a, 8); this.rect(xx - w / 2 + 6, yy + 32, (w - 12) * g, 4, CREAM, 1); this.text('txt', 'RAM COMING', xx, yy + 18, CREAM, 0.5, 1); } }
+    // Who is close, and is it heavier or lighter than you? That decides who gets shoved.
+    this.sized = false; if (alive && race.time > 0) { const mine = race.weight(me), M = this.r.VP, near = []; for (const c of race.order) if (c !== me && !c.tum && !c.hidden && c.rx !== undefined) { const q = (c.rx - me.rx) ** 2 + (c.rz - me.rz) ** 2; if (q < 26 * 26) near.push([q, c]); } near.sort((a, b) => a[0] - b[0]);
+      const taken = []; for (const [q, c] of near) { if (taken.length >= 2) break; const r = race.weight(c) / mine, heavy = r > 1.08; if (!heavy && r > 0.926) continue; const X = c.rx, Y = c.ry + this.r.models['war_' + c.def.id].tall * 1.08 + 0.5, Z = c.rz, w = M[3] * X + M[7] * Y + M[11] * Z + M[15]; if (w < 1.5) continue;
+        let sx = ((M[0] * X + M[4] * Y + M[8] * Z + M[12]) / w * 0.5 + 0.5) * W, sy = (0.5 - (M[1] * X + M[5] * Y + M[9] * Z + M[13]) / w * 0.5) * H; const beside = q < 100; if (!beside && (sx < 70 || sx > W - 70 || sy < 190)) continue; sx = clamp(sx, 74, W - 74); sy = clamp(sy, 222, H - 200);
+        if (taken.some((t) => Math.abs(t[0] - sx) < 110 && Math.abs(t[1] - sy) < 34)) continue; taken.push([sx, sy]); this.sized = true; const s = heavy ? 'HEAVIER' : 'LIGHTER', tw = this.width('small', s) + 18, col = heavy ? RED : TEAL; this.rect(sx - tw / 2, sy - 11, tw, 22, col, 0.92, 4); this.rect(sx - 2, sy + 11, 4, 9, col, 0.92); this.text('small', s, sx + 2, sy, CREAM, 0.5); } }
     // Hints for a first race
     if (this.hint) { const w = this.width('txt', this.hint) + 44; this.rect(W / 2 - w / 2, 128, w, 40, CREAM, 0.95, 6); this.text('txt', this.hint, W / 2 + 3, 148, INK, 0.5); }
     // Who went out

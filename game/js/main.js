@@ -26,10 +26,10 @@ const TIPS = ['Gold signs mark short cuts. Shorter, rougher.', 'Sit right behind
 
 // ---------------------------------------------------------------- screens
 function show(name) { screen = name; document.body.dataset.screen = name; box = ''; dirty = true; ui.innerHTML = ''; In.clear(); $('#touch').hidden = !(name === 'race' && In.touch.on); }
-function openBox(name) { box = name; ui.querySelector('.veil')?.remove(); if (name) { ui.insertAdjacentHTML('beforeend', name === 'help' ? UI.help() : name === 'wipe' ? UI.wipe() : UI.settings(save, info(), screen === 'race')); focus('.veil .btn'); } dirty = true; }
+function openBox(name) { box = name; ui.querySelector('.veil')?.remove(); if (name) { ui.insertAdjacentHTML('beforeend', name === 'help' ? UI.help() : name === 'wipe' ? UI.wipe() : UI.settings(save, info(), screen === 'race', screen === 'race' && race.player.gate)); focus('.veil .btn'); } dirty = true; }
 const focus = (q) => ui.querySelector(q)?.focus({ preventScroll: true });
-function home() { attract(); show('title'); ui.innerHTML = UI.title(save); focus('.btn'); sound.song('menu'); }
-function setup() { if (!race || race.player.human) attract(); show('setup'); save.view = save.view || save.d.car; drawSetup(); sound.song('menu'); }
+function home() { bank(); attract(); show('title'); ui.innerHTML = UI.title(save); focus('.btn'); sound.song('menu'); }
+function setup() { bank(); if (!race || race.player.human) attract(); show('setup'); save.view = save.view || save.d.car; drawSetup(); sound.song('menu'); }
 function drawSetup(keep) { ui.innerHTML = UI.setup(save, daily, maps); portrait(); focus(keep || '.btn.go'); dirty = true; }
 function portrait() {
   const c = CARS.find((q) => q.id === save.view) || CARS[0], el = $('#portrait'); if (!el) return; const img = R.portrait(c.id, c.paint, c.stripe, 300, 220); el.getContext('2d').putImageData(img, 0, 0);
@@ -41,11 +41,13 @@ function useTour(t) { R.bits = []; if (track && tour === t) return; tour = t; tr
 
 const tick = () => new Promise((r) => { requestAnimationFrame(() => setTimeout(r, 0)); });
 async function start(seed = 0) {
-  const t = tourBy(save.d.tour), fresh = !(track && tour === t); before = save.d.gates; screen = 'load'; ui.innerHTML = UI.loading(t, TIPS[Math.floor(Math.random() * TIPS.length)]); if (fresh) await tick(); if (screen !== 'load') return;
+  const t = tourBy(save.d.tour), fresh = !(track && tour === t); before = save.d.gates; bank(); screen = 'load'; ui.innerHTML = UI.loading(t, TIPS[Math.floor(Math.random() * TIPS.length)]); if (fresh) await tick(); if (screen !== 'load') return;
   sound.stopSong(0.2); song = ''; useTour(t); race = landed(new Race({ tour: t, seed: seed || 1 + Math.floor(Math.random() * 1e9), level: save.d.level, car: save.d.car, human: true, track }));
   acc = 0; ended = 0; slow = 1; slowT = 0; shake = 0; paused = false; cam.fresh = true; hud.reset(); hud.lastRank = race.player.rank; show('race'); teach.reset(); if (fresh) { R.frame(race, race.player.s, 1, 0); await tick(); } last = 0;
 }
-function finish() { ended = -1; const me = race.player; save.finish(tour.id, save.d.level, me.rank, me.gate, daily.day); In.clear(); $('#touch').hidden = true; document.body.dataset.screen = 'result'; ui.innerHTML = UI.result(save, race, tour, before); focus('.btn.go'); }
+// Leaving or restarting a race keeps the gates that were passed in it.
+function bank() { if (!race || !race.player.human || race.banked) return; race.banked = true; if (race.player.gate > 0) save.leave(race.player.gate); }
+function finish() { ended = -1; race.banked = true; const me = race.player; save.finish(tour.id, save.d.level, me.rank, me.gate, daily.day); In.clear(); $('#touch').hidden = true; document.body.dataset.screen = 'result'; ui.innerHTML = UI.result(save, race, tour, before); focus('.btn.go'); }
 
 const act = {
   setup: () => setup(), home: () => home(), help: () => openBox('help'), settings: () => openBox('settings'), wipe: () => openBox('wipe'),
@@ -61,7 +63,8 @@ function pause() { if (screen !== 'race' || paused || ended) return; paused = tr
 addEventListener('keydown', (e) => {
   sound.start(); if (e.repeat) return;
   if (e.code === 'Escape' || e.code === 'KeyP') { if (box) act.close(); else if (screen === 'race' && !ended) pause(); else if (screen === 'setup') home(); }
-  if (e.code === 'KeyR' && screen === 'race' && !paused) start();
+  // Once a gate is behind you R asks first: press it again to really start over.
+  if (e.code === 'KeyR' && screen === 'race') { if (paused ? !!ui.querySelector('.veil [data-act=again]') : ended || race.player.gate === 0) act.again(); else if (!paused) { pause(); focus('[data-act=again]'); } }
   if (ui.childElementCount && /^Arrow/.test(e.code) && (screen !== 'race' || paused || ended < 0) && e.target.type !== 'range') { e.preventDefault(); move(e.code.slice(5).toLowerCase()); }
 });
 // Arrow keys and pads walk between the buttons by where they are on the screen
@@ -75,12 +78,14 @@ addEventListener('resize', () => { dirty = true; });
 // ---------------------------------------------------------------- first-race hints, one at a time, each only once
 const teach = {
   list: [
-    ['gas', () => race.time < 0, 'Hold ↑ or W for gas. Steer with ← and →', () => race.time > 2.5],
+    ['wait', () => race.time < 0, 'Wait for GO, then hold ↑ or W', () => race.time > 0.4],
+    ['gas', () => race.time > 0.4, 'Hold ↑ or W for gas. Steer with ← and →', () => race.time > 4],
     ['gate', () => race.time > 3 && race.time < 30, `Only ${SLOTS[0]} cars fit through the first gate`, () => race.time > 9],
     ['slide', () => bendSoon(), 'Hold Space through a bend, then let go', () => race.player.log.slides > 0],
     ['nitro', () => race.player.nitro > 38, 'Hold Shift or E to burn nitro', () => race.player.burning],
     ['tow', () => race.player.draft > 0.7, "You're in its slipstream: free speed and nitro", () => teach.t > 3.5],
     ['fork', () => track.forks.some((f) => f.sS - race.player.s > 60 && f.sS - race.player.s < 260 && race.player.path === track.P), 'Gold sign ahead: a short cut, but rougher', () => teach.t > 3.5],
+    ['size', () => hud.sized, 'Red tag: heavier than you, it shoves harder. Green: lighter', () => teach.t > 4.5],
     ['part', () => track.parts.some((q) => q.s - race.player.s > 20 && q.s - race.player.s < 150), 'Drive through a lane to bolt on that part', () => teach.t > 2.6],
     ['danger', () => race.time > 20 && !race.danger().safe && race.danger().togo < 900, 'Red means shut out. Catch the cars ahead', () => teach.t > 4],
   ], now: null, t: 0,
@@ -100,7 +105,9 @@ function events() {
       case 'count': hud.say(String(e.n), { style: 'big', life: 0.9 }); sound.play('beep', 0.9); sound.voice(e.n, 0.55); break;
       case 'go': hud.say('GO', { life: 0.9, c: HC.GOLD }); sound.play('beepGo', 0.9); sound.voice('go', 0.6); setSong(); break;
       case 'launch': hud.say('PERFECT START', { slot: 1, style: 'mid', c: HC.GOLD, life: 1.1 }); sound.play('kick', 0.9); break;
-      case 'bog': hud.say('TOO EARLY ON THE GAS', { slot: 1, style: 'mid', life: 1.2 }); break;
+      case 'bog': if (!opt.autogas && save.d.races) hud.say('NO PERFECT START', { sub: 'Press the gas right before GO', slot: 1, style: 'mid', life: 1.6 }); break;
+      case 'early': if (!me.spinT && (save.d.seen.early || 0) < 5) { save.d.seen.early = (save.d.seen.early || 0) + 1; hud.say('LET GO TOO EARLY', { sub: 'Hold the slide until the bar fills once', slot: 1, style: 'mid', life: 1.5 }); } break;
+      case 'fence': S('wood0', clamp(e.hit / 20, 0.3, 0.8), 0.9); if (e.me) shake = Math.max(shake, clamp(e.hit / 45, 0.1, 0.35)); dust(c, 5); break;
       case 'tier': if (e.me) sound.play('tier' + e.n, 0.55); break;
       case 'kick': S('kick', 0.5 + e.n * 0.13, 0.85 + e.n * 0.1); if (e.me) shake = Math.max(shake, 0.12 * e.n); break;
       case 'burn': S('kick', 0.6, 0.8); break;
@@ -119,7 +126,7 @@ function events() {
       case 'over': S('metal0', 1, 0.8); S('boom', 0.7, 0.9); dust(c, 16); spark(c, 12, e.side); if (D < 200 && !e.me) hud.feed.push({ text: e.by === me.i ? `You knocked ${c.name} off the road` : e.by >= 0 ? `${race.cars[e.by].name} knocked ${c.name} off the road` : `${c.name} went off the road`, t: 0, life: 4, c: e.by === me.i ? HC.GOLD : undefined });
         if (e.by === me.i) { shake = Math.max(shake, 0.5); hud.say(c.name.toUpperCase() + ' IS OFF THE ROAD', { slot: 1, style: 'mid', c: HC.GOLD, life: 1.5 }); sound.play('kick', 0.8); } if (e.me) { shake = 1; hud.say('OFF THE ROAD', { slot: 1, style: 'mid', c: HC.RED, life: 1.6 }); sound.play('out', 0.5, 1.2); } break;
       case 'splash': S('boom', 0.8, 1.5); for (let i = 0; i < 26; i++) R.puff(e.x + (Math.random() - 0.5) * 3, e.y + 0.3, e.z + (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 9, 6 + Math.random() * 10, (Math.random() - 0.5) * 9, 0.4, 0.9, [226, 242, 246], { fall: 20 }); break;
-      case 'back': if (e.me) cam.fresh = true; break;
+      case 'back': if (e.me) { cam.fresh = true; if (e.stuck) hud.say('BACK ON THE ROAD', { slot: 1, style: 'mid', life: 1.2 }); } break;
       case 'ditch': S('boom', 0.8, 0.8); if (e.me) hud.say('INTO THE DITCH', { slot: 1, style: 'mid', c: HC.RED, life: 1.2 }); dust(c, 14); break;
       case 'part': if (e.me) { const p = PARTS.find((q) => q.id === e.part); sound.play('part', 0.7); hud.say(p.name.toUpperCase(), { sub: p.text, life: 1.5, style: 'mid', slot: 1 }); } break;
       case 'fork': if (e.me) hud.say('SHORT CUT', { slot: 1, style: 'mid', c: HC.GOLD, life: 0.9 }); break;
@@ -128,7 +135,7 @@ function events() {
       case 'shut': { const names = e.out.map((i) => race.cars[i]).filter((q) => !q.me).map((q) => q.name); const near2 = Math.abs(race.gates[e.gate].s - me.prog) < 220; sound.play('boom', near2 ? 1 : 0.4); sound.play('plate0', near2 ? 1 : 0.35, 0.7); sound.play('bell0', near2 ? 0.8 : 0.4, 0.8); if (near2) shake = Math.max(shake, 0.45);
         if (names.length) { hud.feed.push({ text: 'Out: ' + names.slice(0, 3).join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : ''), t: 0, life: 5 }); }
         if (!me.alive && e.out.includes(me.i)) { sound.play('out', 0.8); hud.say('SHUT OUT', { sub: `${Math.round(me.short)} m short`, c: HC.RED, life: 3 }); slow = 0.3; slowT = 0.9; ended = 2.9; sound.voice('game_over', 0.6); setTimeout(() => sound.stopSong(1), 100); } else if (race.over && race.winner === me) { won('Nobody else fits through'); } else if (e.gate === 4 && me.alive) { hud.feed.push({ text: `${race.left} cars left. One place.`, t: 0, life: 5, c: HC.GOLD }); sound.voice('final_round', 0.7); } setSong(e.gate + 1); break; }
-      case 'hurt': { if (e.n > 5) S('metal1', clamp(e.n / 26, 0.2, 1), 1.15 - Math.min(0.35, e.n / 80)); if (e.n > 14) { S('glass0', 0.6); S('boom', 0.35, 1.2); } if (e.me) { shake = Math.max(shake, clamp(e.n / 34, 0.1, 0.8)); hud.hurt = Math.min(1, e.n / 20 + 0.35); if (e.dmg >= 75 && e.dmg - e.n < 75 && me.alive) { hud.say('NEARLY WRECKED', { slot: 1, style: 'mid', c: HC.RED, life: 1.3 }); sound.play('out', 0.35, 1.5); } }
+      case 'hurt': { if (e.n > 5) S('metal1', clamp(e.n / 26, 0.2, 1), 1.15 - Math.min(0.35, e.n / 80)); if (e.n > 14) { S('glass0', 0.6); S('boom', 0.35, 1.2); } if (e.me) { const by = race.time - c.hitT < 0.2 && race.cars[c.hitBy]; if (e.n > 3 && by && e.z >= 3 && e.z <= 5 && !c.spinT) hud.say('HIT FROM BEHIND', { sub: by.name, slot: 1, style: 'mid', c: HC.RED, life: 1.1 }); shake = Math.max(shake, clamp(e.n / 34, 0.1, 0.8)); hud.hurt = Math.min(1, e.n / 20 + 0.35); if (e.dmg >= 75 && e.dmg - e.n < 75 && me.alive) { hud.say('NEARLY WRECKED', { slot: 1, style: 'mid', c: HC.RED, life: 1.3 }); sound.play('out', 0.35, 1.5); } }
         spark(c, Math.min(14, 2 + e.n * 0.5 | 0)); shed(c, e.z, e.n); break; }
       case 'repair': c.lost = c.shed = 0; if (e.me) { sound.play('part', 0.5, 0.8); if (e.n > 12) hud.feed.push({ text: 'Car repaired', t: 0, life: 3, c: HC.GOLD }); } break;
       case 'slam': S('plate0', clamp(e.hit / 18, 0.2, 0.9), 0.75 + Math.random() * 0.2); dust(c, 4); spark(c, 5); if (e.me) shake = Math.max(shake, 0.4); break;

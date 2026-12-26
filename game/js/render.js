@@ -241,7 +241,7 @@ export class Renderer {
       const look = { steer: -c.steer * 0.42 + c.drift * 0.35, spin: c.wheel, brake: c.in.brake || !c.alive, paint: this.color(c.paint), stripe: this.color(c.stripe), dent: c.dmg > 0 || c.wrecked ? c.dent : null, lost: c.lost };
       const ground = sample(c.path, c.s, 'y'), roll = clamp(-c.steer * c.v * 0.0012 - c.drift * 0.05, -0.12, 0.12) - c.rock * 0.9 + (c.trick ? Math.min(1, c.trick / 0.36) * 6.2832 * (c.i & 1 ? 1 : -1) : 0), squat = c.air ? 0 : Math.sin(this.time * 40 + c.i) * 0.012 * Math.min(1, c.v / 40);
       if (y - ground < 12 && (c === lead || D > 42)) this.shadow(x, Math.min(y, ground + (c.path.gap ? 0 : 0)), z, yaw, 1.15, 2.25, clamp(0.68 - (y - ground) * 0.09, 0.15, 0.68));
-      gl.uniform1f(this.p.car.u.uNear, c === lead ? 0 : lead === me && me.human ? 8 : 3.6); if (c === lead) gl.uniform3f(this.p.car.u.uLampPos, 0, -9999, 0); else if (lit !== 1) { lit = 1; this.lampAt(this.p.car.u, me); }
+      gl.uniform1f(this.p.car.u.uNear, c === lead ? 0 : lead === me && me.human ? 5 : 3.6); if (c === lead) gl.uniform3f(this.p.car.u.uLampPos, 0, -9999, 0); else if (lit !== 1) { lit = 1; this.lampAt(this.p.car.u, me); }
       if (c === lead) lit = 0; if (c.tum) { look.R = this.turning(c.tum, a); look.hy = c.tum.hy; look.brake = 0; this.carModel('war_' + c.def.id, x, y + c.tum.hy, z, 0, 0, 0, 1.08, look); } else this.carModel('war_' + c.def.id, x, y + squat + (c.trick ? 1 : 0) * 0.5, z, yaw, c.pitch - c.nod * 0.5 + (c.burning ? 0.035 : 0) - (c.in.brake ? 0.03 : 0), roll, 1.08, look);
     }
     if (!lit) this.lampAt(this.p.car.u, me); gl.uniform1f(this.p.car.u.uNear, 6);

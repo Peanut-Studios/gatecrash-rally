@@ -31,7 +31,7 @@ export class Race {
         i, me, human: me && human, name: me ? 'You' : names.pop(), def, paint: me ? def.paint : this.rng.pick(PAINTS), stripe: me ? def.stripe : this.rng.pick(['#fff1d6', '#2a2730', '#f3b62c', '#e8472b']), number: me ? 1 : 2 + i,
         mods: { motor: 0, tyres: 0, tank: 0, ram: 0, tow: 0, springs: 0 },
         path: tr.P, s: 118 - row * 11.5 - (col % 2) * 4.5, d: (col - 2) * 4.6, th: 0, v: 0, y: 0, vy: 0, dv: 0, air: false, airT: 0, trick: 0, trickOk: false,
-        drift: 0, charge: 0, body: 0, steer: 0, kickT: 0, kickN: 0, nitro: 0, burning: false, draft: 0, spinT: 0, safeT: 0, om: 0, dmg: 0, dent: new Float32Array(8), wrecked: false, tum: null, lost: 0, shed: 0, hitBy: -1, hitT: -9, hurtT: -9, hurtN: 0, shock: 0, loose: 0, knockT: -9, off: 0, cut: false, rock: 0, rockV: 0, nod: 0, nodV: 0, fallT: 0, rough: false, slick: false,
+        drift: 0, charge: 0, body: 0, steer: 0, kickT: 0, kickN: 0, nitro: 0, burning: false, draft: 0, spinT: 0, safeT: 0, om: 0, dmg: 0, dent: new Float32Array(8), wrecked: false, tum: null, lost: 0, shed: 0, hitBy: -1, hitT: -9, hurtT: -9, hurtN: 0, shock: 0, loose: 0, knockT: -9, stuckT: 0, off: 0, cut: false, rock: 0, rockV: 0, nod: 0, nodV: 0, fallT: 0, rough: false, slick: false,
         in: { steer: 0, gas: 0, brake: 0, drift: false, nitro: false }, was: false, gasT: 0,
         alive: true, outT: -1, rank: i + 1, prog: 0, gate: 0, near: new Set(), hidden: false,
         x: 0, z: 0, h: 0, px: 0, py: 0, pz: 0, ph: 0, pitch: 0, slip: 0, wheel: 0, part: '', hop: 0, towed: 0, tierWas: 0, lastFork: null, fork: null, bx: null, o: null, short: 0, late: 0, rx: undefined, ry: undefined, rz: undefined,
@@ -106,7 +106,7 @@ export class Race {
     // Surface
     const over = c.d > 0 ? c.d - wr : -c.d - wl;
     c.rough = !c.air && over > 0.3;
-    const grassy = 1 - (1 - T.rough) * (tough === 'rough' ? 0.3 : tough === 'fragile' ? 1.25 : 1) * Math.pow(0.62, c.mods.springs);
+    const grassy = 1 - (1 - this.cls.rough) * (tough === 'rough' ? 0.3 : tough === 'fragile' ? 1.25 : 1) * Math.pow(0.62, c.mods.springs);
     let grip = c.def.grip * (1 + c.mods.tyres * 0.07) * (snow ? 0.94 : 1), topK = 1;
     if (p.kind === 'dirt') { const soft = (tough === 'rough' ? 0.2 : 1) * Math.pow(0.6, c.mods.springs); topK *= 1 - (1 - T.dirt) * soft; grip *= 1 - (1 - T.dirtGrip) * soft; }
     if (c.rough) { topK *= grassy; grip *= 0.86; c.log.rough += dt; }
@@ -146,7 +146,7 @@ export class Race {
     const top = this.top(c) * topK * (1 + tow + (c.kickT > 0 ? T.kickTop * (0.7 + c.kickN * 0.1) : 0) + (c.burning ? T.nitroTop : 0)) * (c.drift ? 0.97 : 1);
     const go = spin ? 0 : I.gas;
     if (c.v < top) c.v += (T.accel * c.def.accel * go * (1 - (c.v / top) ** 3) + (c.burning ? T.nitroAccel : 0) + (c.kickT > 0 ? 14 : 0)) * dt * (c.air ? 0.35 : 1);
-    else c.v -= Math.min(c.v - top, ((c.v - top) * 1.5 + 3 + (c.rough ? 16 : 0)) * dt);
+    else c.v -= Math.min(c.v - top, ((c.v - top) * 1.5 + 3 + (c.rough ? T.roughDrag : 0)) * dt);
     if (!go && !c.air) c.v -= T.drag * dt;
     if (I.brake && !c.air) c.v -= T.brake * dt;
     if (!c.air) c.v -= g * 11 * dt;
@@ -176,7 +176,7 @@ export class Race {
     c.body += (lean - c.body) * Math.min(1, 9 * dt); c.wheel += c.v * dt / 0.45;
 
     this.objects(c, ds); if (!c.alive) return;
-    this.changePath(c);
+    this.changePath(c); this.unstick(c, dt);
   }
 
   // Seconds until the wheels touch the road again, if it goes on as it does here.
@@ -184,6 +184,7 @@ export class Race {
   tier(c) { return c.charge >= T.tiers[2] ? 3 : c.charge >= T.tiers[1] ? 2 : c.charge >= T.tiers[0] ? 1 : 0; }
   endDrift(c, good) {
     const n = this.tier(c);
+    if (good && !n && c.me && c.charge > 0.2) this.say('early', c);
     if (good && n) { this.kick(c, n); this.fill(c, T.tierNitro[n]); c.log.slides++; this.say('kick', c, { n }); }
     c.drift = 0; c.charge = 0; c.tierWas = 0;
   }
@@ -196,15 +197,25 @@ export class Race {
     if (hard) this.say('land', c);
   }
   walls(c, wl, wr, sl, sr, dt) {
-    const w = c.def.hw, hi = wr + sr - w, lo = -(wl + sl - w);
+    const w = c.def.hw, fence = this.fenced(c), hi = wr + sr - w, lo = -(wl + sl - w);
     if (c.d <= hi && c.d >= lo) return;
     const out = c.d > hi ? 1 : -1, hit = Math.max(0, Math.sin(c.th) * out * c.v + c.dv * out), knocked = this.time < c.knockT;
     const o = this.cars[c.hitBy], far = o && (o.me || c.me && o.ai.rage > 0.5) ? 1 : T.overRival; // rivals knock about all race long: a knock that nobody meant takes more
     if (knocked && hit > T.over * far && c.dv * out > T.overShove * far && c.safeT <= 0 && this.open(c)) { this.goOver(c, out); return; }
     c.d = out > 0 ? hi : lo; c.th = out * Math.min(0, -Math.abs(c.th) * 0.35 - 0.015); c.dv = -out * Math.min(6, hit * 0.25);
+    // Open country has a fence, not a wall: it gives, slows a car a little and never spins it.
+    if (fence) { if (hit > 7) { c.v *= 1 - Math.min(0.12, hit * 0.005); if (c.drift && hit > 13) this.endDrift(c, false); c.log.hits++; this.say('fence', c, { hit, side: out }); this.hurt(c, (hit - 5) * (knocked ? 0.8 : 0.55) * T.fence, out > 0 ? 1 : 7); } else { c.v = Math.max(0, c.v - 6 * dt); if (this.tick % 12 === c.i % 12) this.say('scrape', c, { side: out }); } return; }
     if (hit > 7) { c.v *= 1 - Math.min(0.35, hit * 0.011); if (c.drift && hit > 13) this.endDrift(c, false); c.log.hits++; this.say('wall', c, { hit, side: out }); c.om -= out * Math.min(5, (hit - 7) * 0.16); this.hurt(c, (hit - 5) * (knocked ? 0.8 : 0.55), out > 0 ? 1 : 7); if (!c.alive) return; } else { c.v = Math.max(0, c.v - 15 * dt); if (this.tick % 12 === c.i % 12) this.say('scrape', c, { side: out }); }
   }
 
+  fenced(c) { const p = c.path, i = clamp(Math.round(c.s / DS), 0, p.n - 1); return !p.flag[i] && this.track.legs[p.leg[i]].B.edge === 'post'; }
+  // Boxed in and going nowhere with the gas down: back in the nearest gap, at a crawl, no further along than before.
+  unstick(c, dt) {
+    c.stuckT = c.v < 5 && c.in.gas && !c.air && this.time > 3 ? c.stuckT + dt : 0; if (c.stuckT < T.stuck) return; c.stuckT = 0;
+    const p = c.path, w = Math.min(sample(p, c.s, 'wl'), sample(p, c.s, 'wr')) - 1.6, free = (d) => { let near = 99; const see = (s, e) => { const x = s - c.s; if (x > -4 && x < 16) near = Math.min(near, Math.abs(e - d)); }; for (const o of this.cars) if (o !== c && o.path === p && !o.hidden && (o.alive || o.tum)) see(o.s, o.d); for (const t of this.traffic) if (t.on && p === this.track.P) t.tum ? see(t.tum.s, t.tum.d) : see(t.s, t.d); for (const b of this.blocks) if (b.path === p && !b.hit) see(b.s, b.d); return near; };
+    let best = c.d, room = -1; for (let k = 0; k <= 12; k++) { const d = -w + 2 * w * k / 12, q = Math.min(free(d), 4) - Math.abs(d - c.d) * 0.02; if (q > room) { room = q; best = d; } }
+    Object.assign(c, { d: best, th: 0, dv: 0, om: 0, slip: 0, spinT: 0, v: 14, safeT: 2, loose: 0, cut: true }); this.say('back', c, { stuck: 1 });
+  }
   // Can a car leave the road here? Not through a tunnel wall, not on a short cut, and not on a gate's doorstep.
   open(c) {
     const p = c.path, i = clamp(Math.round(c.s / DS), 0, p.n - 1); if (p.kind || p.flag[i] & 1) return false;
@@ -253,7 +264,8 @@ export class Race {
       this.say('part', c, { part: part.id, lane });
     }
   }
-  nearMiss(c) { this.fill(c, T.nearMiss * (c.def.perk === 'near' ? 2 : 1)); c.log.near++; this.say('near', c); }
+  nearMiss(c) { if (this.time - Math.max(c.hitT, c.hurtT) < 1.2) return; // no close call in the middle of a crash
+    this.fill(c, T.nearMiss * (c.def.perk === 'near' ? 2 : 1)); c.log.near++; this.say('near', c); }
 
   changePath(c) {
     const tr = this.track;

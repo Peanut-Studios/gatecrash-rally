@@ -16,13 +16,14 @@ export const T = {
   tank: 100, burn: 34, nitroTop: 0.27, nitroAccel: 34, minBurn: 12,
   draftNear: 3, draftFar: 26, draftSide: 1.7, draftTop: 0.075, draftFill: 9,
   cell: 20, nearMiss: 7, smash: 16, trick: 12, trickTime: 0.36,
-  rough: 0.6, dirt: 0.95, dirtGrip: 0.86,
+  roughDrag: 8, dirt: 0.95, dirtGrip: 0.86,
   spinSafe: 5, spinKick: 11, align: 20, settle: 2.2, // a knocked car: how fast it can be turned, and how the tyres straighten it
   shove: 21, burnMass: 1.35, burnArmour: 0.35,      // hits: the most a car is pushed sideways, and what nitro is worth
   massPower: 0.5, drive: 1.35, veer: 0.35,          // how much weight matters (1 = all of it), what driving in nose first is worth, and how much of a shove turns the car's way
   shock: 0.075, shockMost: 1.0,                    // seconds a rival needs to collect itself, per m/s of hit
   loose: 3, looseTime: 0.1, looseMost: 1.4, skid: 0.95, skidGrass: 0.4, // a sideways hit over this (m/s) breaks the grip: for how long per m/s, and how slowly the slide then dies, on tarmac and on grass
   slam: 1.35, slamRival: 0.35, slamFrom: 1, slamFull: 3.5,           // whoever leans in passes on this much more of a side hit, from and fully at (m/s), and for a rival that does not mean it
+  fence: 0.3, stuck: 2.2,                          // open country: what the roadside fence costs next to a wall, and seconds stuck before a car is set free
   over: 4, overShove: 1.5, overRival: 2.2, offTime: 2.3, offDmg: 35, offFill: 35,   // knocked over the edge: how fast it takes and how much of that is the shove (m/s), how much more between two rivals, how long the car is gone, what it costs, what it earns
   dmg: 0.74, dmgFree: 2.4, dmgMost: 45, dmgRival: 0.9, dmgCalm: 0.85, // damage out of 100, from the change of speed (m/s) a hit gives
   worn: 0.09, pull: 0.16, wreckFill: 35,            // at full damage: lost top speed, and how hard it pulls to one side
@@ -61,10 +62,11 @@ export const PARTS = [
   { id: 'springs', name: 'Long springs', short: 'SPRINGS', text: 'Rough ground and jumps cost less, tricks give more', color: '#6d8f3a' },
 ];
 
+// ease: how much slower rivals start, gone by the fourth leg, so that the first gates are kind and the last ones are not. rough: top speed on grass.
 export const CLASSES = [
-  { id: 0, name: 'Rookie', pace: 0.93, smart: 0.35, rage: 0.08, text: 'Rivals leave gaps' },
-  { id: 1, name: 'Pro', pace: 0.953, smart: 0.65, rage: 0.22, text: 'Rivals fight for the gate' },
-  { id: 2, name: 'Ace', pace: 0.9665, smart: 0.88, rage: 0.32, text: 'Rivals ram and cut' },
+  { id: 0, name: 'Rookie', pace: 0.939, ease: 0.06, rough: 0.8, smart: 0.35, rage: 0.08, text: 'Rivals leave gaps' },
+  { id: 1, name: 'Pro', pace: 0.957, ease: 0.02, rough: 0.72, smart: 0.65, rage: 0.22, text: 'Rivals fight for the gate' },
+  { id: 2, name: 'Ace', pace: 0.968, ease: 0, rough: 0.66, smart: 0.88, rage: 0.32, text: 'Rivals ram and cut' },
 ];
 
 // ---------------------------------------------------------------- road phrases

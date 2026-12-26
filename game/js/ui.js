@@ -23,20 +23,20 @@ export function setup(s, daily, maps) {
   <div class="car ${own ? '' : 'locked'}"><canvas id="portrait" width="300" height="220"></canvas><div class="info"><h3>${own ? car.name : 'Locked'}</h3><p>${own ? car.about : `${car.name}. Survive ${car.need - s.d.gates} more gates to get it.`}</p>${stat('Speed', (car.top - 0.955) / 0.095)}${stat('Pull', (car.accel - 0.88) / 0.32)}${stat('Grip', (car.grip - 0.9) / 0.28)}${stat('Weight', (car.mass - 0.6) / 1.05)}<div class="arrows"><button data-act="car" data-v="-1" aria-label="Previous car">&lt;</button><span>${CARS.indexOf(car) + 1} of ${CARS.length}</span><button data-act="car" data-v="1" aria-label="Next car">&gt;</button></div></div></div>
   <div class="row"><span>Places at each gate: ${SLOTS.join(', ')}</span>${btn('go', own ? 'Start' : 'Locked', own ? 'go' : '')}</div></div></div></div>`;
 }
-export const help = () => `<div class="veil"><div class="box"><h2>How to drive</h2><p>One long road, six gates. Each gate counts down as cars go through and slams shut when it is full. Everyone still behind it is out, and so is every wreck. Only one car gets through the last.</p><div class="keys">
+export const help = () => `<div class="veil"><div class="box wide"><h2>How to drive</h2><p>One long road, six gates. Each gate counts down as cars go through and slams shut when it is full. Everyone still behind it is out, and so is every wreck. Only one car gets through the last.</p><div class="keys">
   <b><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></b><span>Drive. <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> work too.</span>
-  <b><kbd>Space</kbd></b><span>Hold it in a bend to slide. The longer the slide, the harder the kick when you let go.</span>
+  <b><kbd>Space</kbd></b><span>Hold it in a bend to slide. Let go once the bar under your car has filled: that is the kick. Three fills kick hardest.</span>
   <b><kbd>Shift</kbd> or <kbd>E</kbd></b><span>Burn nitro. Hit a car from behind while burning and it spins.</span>
-  <b>Ramming</b><span>Swerve into a car's side. Do it hard near the edge and it goes off the road: that costs it time and damage, and fills your nitro.</span>
+  <b>Ramming</b><span>Swerve hard into a car near the edge and it goes off the road. Tags show who is heavier (red) or lighter (green) than you.</span>
   <b>Damage</b><span>Every hard hit bends your car: slower, and it pulls to that side. At 100 it's a wreck and you're out. Each gate repairs it.</span>
   <b>Nitro</b><span>comes from slides, blue canisters, close calls, and sitting right behind another car.</span>
   <b><kbd>Space</kbd> in the air</b><span>A trick. Land it and you get a kick too.</span>
   <b>Three lanes</b><span>after each gate bolt a part on your car. You choose by driving through.</span>
   <b><kbd>C</kbd> <kbd>R</kbd> <kbd>Esc</kbd></b><span>Look back, start again, pause.</span></div><div class="btns">${btn('close', 'Got it', 'go')}</div></div></div>`;
-export function settings(s, info, racing) {
+export function settings(s, info, racing, gates = 0) {
   const o = s.d.opt, sw = (k, a = 'On', b = 'Off') => `<button class="switch" data-act="opt" data-v="${k}" aria-pressed="${!!o[k]}">${o[k] ? a : b}</button>`;
   return `<div class="veil"><div class="box"><h2>${racing ? 'Paused' : 'Settings'}</h2><div class="set"><span>Music</span><input type="range" min="0" max="100" value="${Math.round(o.music * 100)}" data-opt="music" aria-label="Music"><span>Sound</span><input type="range" min="0" max="100" value="${Math.round(o.sfx * 100)}" data-opt="sfx" aria-label="Sound"><span>Picture</span>${sw('sharp', 'Sharp', 'Chunky')}<span>Camera shake</span>${sw('shake')}<span>Hold the gas for me</span>${sw('autogas')}</div>
-  <div class="btns">${racing ? btn('close', 'Drive on', 'go') + btn('again', 'Start again', 'small') + btn('setup', 'Leave the race', 'small') : btn('close', 'Done', 'go') + btn('wipe', 'Erase progress', 'small plain')}</div><p class="tiny">${info}</p></div></div>`;
+  ${gates ? `<p class="tiny">Starting again or leaving keeps the ${gates === 1 ? 'gate' : `${gates} gates`} you passed.</p>` : ''}<div class="btns">${racing ? btn('close', 'Drive on', 'go') + btn('again', 'Start again', 'small') + btn('setup', 'Leave the race', 'small') : btn('close', 'Done', 'go') + btn('wipe', 'Erase progress', 'small plain')}</div><p class="tiny">${info}</p></div></div>`;
 }
 export const wipe = () => `<div class="veil"><div class="box"><h2>Erase progress?</h2><p>Your cars, open roads and best places go. This cannot be undone.</p><div class="btns">${btn('wipeyes', 'Erase it all', 'go')}${btn('settings', 'Keep it', 'small')}</div></div></div>`;
 export const loading = (tour, tip) => `<div id="load"><h2>${tour.name}</h2><p>${tip}</p></div>`;
