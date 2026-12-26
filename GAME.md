@@ -16,7 +16,8 @@ No items, no luck, nothing that saves the player and no elastic for the player's
 - **Slide** (hold through a bend): three charge steps, then a kick and nitro when you let go.
 - **Nitro**: more speed while held. A burning car that hits another from behind spins it. A burning car hits like a heavier one, takes a third of the damage and is hard to turn, and a car that has just been spun is safe for five seconds.
 - **Slipstream**: sit behind a car for speed and nitro. **Close calls** with traffic, **tricks** in the air and blue **cells** fill the tank too.
-- **Short cuts**: gold signs. Shorter, rougher and narrower; the ditch needs speed. Your place, the distance to the gate and SAFE count evenly along them.
+- **Short cuts**: gold signs that say what is coming. Shorter, but always at a price. Ten kinds: a winding dirt track, a barn, soft dunes on the beach, a jump over a ditch, three log hops, an old mine, a back alley full of crates, a market lane round a corner, a flyover that ends in the air, and a frozen lake. On the outside lane the steering help follows the short cut, unless you steer away from it. Rivals take them too.
+- **Jumps**: a ramp throws you for about a second, further the faster you go. Space in the air does a trick, and landing one gives a kick and nitro. Your place, the distance to the gate and SAFE count evenly along them.
 - **Grass** slows you: to 80% of top speed on Rookie, 72% on Pro and 66% on Ace.
 - **Parts**: after each gate the road splits into three painted lanes. The lane you drive through is the part you get.
 
@@ -26,6 +27,7 @@ Hits are physics, not dice (`game/js/crash.js`): weight, speed and the point of 
 - **Off the road:** a car that is shoved over the edge while it slides goes down the bank, into the sea or through the rail into a house front. That costs it 35 damage and about two seconds, and whoever did it gets nitro. Then it is back on the road, unless the damage finished it. It cannot happen in tunnels, on short cuts, next to forks or right at a gate, and only a shove does it: driving wide on your own never does. In town, on bridges and in tunnels you scrape a wall. In open country a low wooden fence runs along the edge: it gives, costs little and never spins you.
 - **Stuck:** a car that holds the gas for about two seconds without moving, for example behind a wreck, is put back on the road. It works the same for everybody.
 - **Weight you can see:** the two nearest rivals that differ from you carry a tag, HEAVIER in red or LIGHTER in green. RAM COMING warns of a burning car behind you.
+- **Sound:** one dull crunch for the biggest knock of a moment. Many hits in a row grow quieter, other people's much more than your own, and the start stays in the background. The boost winds up and never thumps, so the two cannot be mixed up.
 - A swerve that somebody means (the player, or an angry rival) passes on twice the shove of an accidental knock, and accidental knocks need twice the speed to push a car over.
 - **What it does:** from 30 on the car gets slower (at most 9%), grips less and pulls to its bent side. From 45 it smokes, near the end it burns. At 100 it is a wreck.
 - **It lasts** until the next gate, which repairs everything.

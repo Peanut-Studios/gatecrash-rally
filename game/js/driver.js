@@ -63,7 +63,10 @@ export function think(c, race, dt) {
 
   // Steer
   const thWant = clamp((to + A.err * 1.2 - c.d) / look, -0.42, 0.42), k = kAt(v * 0.07);
-  const need = k * v * (1 - T.follow) + (thWant - c.th) * 3.6;
+  let need = k * v * (1 - T.follow) + (thWant - c.th) * 3.6;
+  // On the way into a short cut: its line and its heading, not those of the big road
+  const way = main && A.cut && A.fork && c.s > A.fork.lead.s - 4 && c.s < A.fork.sS + 9 ? A.fork.lead : null;
+  if (way) { const i = clamp(Math.round((c.s + v * 0.1 - way.s) / DS), 0, way.d.length - 1), i0 = clamp(Math.round((c.s - way.s) / DS), 0, way.d.length - 1), h1 = way.h[Math.min(way.h.length - 1, i0 + 2)]; need = (h1 - way.h[Math.max(0, i0 - 2)]) / 12 * v + kAt(0) * v + (clamp(way.h[i] + (way.d[i0] - c.d) / 16, -0.9, 0.9) - c.th) * 4; }
   const grip = Math.min(T.yaw, T.grip * c.def.grip * (1 + c.mods.tyres * 0.07) / v), slide = Math.min(T.yawSlide, T.slide * c.def.grip * (1 + c.mods.tyres * 0.07) / v);
   // A slide is worth starting where the bend goes on for a while and asks for a good part of the grip.
   let kNext = 0, kFar = 0; for (let q = 4; q < v * 0.6; q += 6) { const x = kAt(q); if (Math.abs(x) > Math.abs(kNext)) kNext = x; } for (let q = v * 0.25; q < v * 1.1; q += 8) kFar += kAt(q) * 8;
@@ -71,7 +74,7 @@ export function think(c, race, dt) {
   if (!c.drift) {
     A.loose = 0;
     const like = Math.abs(ask) > grip * (1.05 - smart * 0.5) && Math.sign(kFar) === dir && Math.abs(kFar) > 0.55 - smart * 0.15;
-    I.drift = like && Math.abs(kAt(v * 0.12)) > Math.abs(kNext) * 0.45 && v > 24 && Math.sign(need) === dir && Math.abs(need) > grip * 0.4 && smart > 0.12;
+    I.drift = !way && like && Math.abs(kAt(v * 0.12)) > Math.abs(kNext) * 0.45 && v > 24 && Math.sign(need) === dir && Math.abs(need) > grip * 0.4 && smart > 0.12;
     I.steer = I.drift ? dir : clamp(need / grip, -1, 1);
   } else {
     const eff = need * c.drift / slide; I.steer = clamp((eff - 0.62) / 0.38, -1, 1) * c.drift;
