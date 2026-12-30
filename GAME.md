@@ -11,6 +11,8 @@
 
 The road breathes: straights, sweeps, traffic and the run-up to each gate are 2 to 4.5 m wider on each side, with an extra lane line. Then it closes in again for the gate, tight bends, forks and bridges.
 
+**Winning**: a moment at the gate in slow motion, then the car park behind the last gate. The car comes in, turns round on the handbrake and backs into the golden bay ("Winner parking only"), confetti goes off and the crowd jumps, and the result follows. Enter, Space, a tap or A on a pad skips it. It is the same wherever the race was won.
+
 ## Driving is the whole game
 No items, no luck, nothing that saves the player and no elastic for the player's car. What you can do:
 - **Slide** (hold through a bend): three charge steps, then a kick and nitro when you let go.
