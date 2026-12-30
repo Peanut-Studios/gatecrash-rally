@@ -129,7 +129,9 @@ function buildFork(P, mk, leg) {
   let b = n - 1; while (b > a && apart(lat[b]) < 1.4) b--;
   if (b - a < 20) return null;
   const widen = (from, to) => { for (let q = from; q !== to; q += Math.sign(to - from)) { const e = lat[q]; const arr = side > 0 ? P.wr : P.wl, sa = side > 0 ? P.sr : P.sl; for (let i = e.i - 1; i <= e.i + 1; i++) { arr[i] = Math.max(arr[i], e.d * side + bw); if (q >= a - 8 || q <= b + 8) sa[i] = Math.min(sa[i], 3); } } };
-  widen(0, a); widen(n - 1, b);
+  widen(0, a + 1); widen(n - 1, b - 1);
+  // A little further than where they meet: whoever comes out of the short cut must not land outside the road's edge.
+  for (const [e, dir] of [[lat[a], 1], [lat[b], -1]]) { const arr = side > 0 ? P.wr : P.wl; for (let i = 1; i <= 3; i++) arr[e.i + dir * i] = Math.max(arr[e.i + dir * i], e.d * side + bw); }
   // The way in, seen from the main road: where the short cut's middle is and which way it heads, metre by metre until they part.
   const lead = { s: ia * DS, d: [], h: [] };
   for (let i = ia, q = 0; i <= lat[a].i + 3; i++) { while (q < n - 2 && lat[q].i < i) q++; const e = S[q], g = S[q + 1]; let dh = Math.atan2(g.x - e.x, g.z - e.z) - P.h[i]; dh -= Math.round(dh / (2 * Math.PI)) * 2 * Math.PI; lead.d.push(lat[q].d); lead.h.push(-dh); }

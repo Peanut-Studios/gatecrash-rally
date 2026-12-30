@@ -14,6 +14,7 @@ export function think(c, race, dt) {
     const lead = clamp((c.prog - race.player.prog) / 260, -1, 1), alive = race.player.alive ? 1 : 0;
     A.pace = cls.pace * (1 - cls.ease * Math.max(0, 1 - race.leg / 3)) * (0.955 + 0.075 * A.skill) * (1 - alive * lead * (lead > 0 ? 0.045 : 0.03));
   }
+  const follow = c.me ? 0 : T.follow, own = c.me ? T.own : 1; // nobody helps the car in the player's seat
   const kAt = (x) => sample(p, clamp(c.s + x, 0, p.len), 'kl'); // how the quick line bends
   const at = Math.min(p.n - 1, Math.max(0, Math.round(c.s / DS))), W = main ? tr.legs[p.leg[at]].B.w + p.xw[at] : p.wl[0];
   const wNow = Math.min(W, sample(p, c.s + v * 0.5, 'wl'), sample(p, c.s + v * 0.5, 'wr'));
@@ -64,14 +65,14 @@ export function think(c, race, dt) {
 
   // Steer
   const thWant = clamp((to + A.err * 1.2 - c.d) / look, -0.42, 0.42), k = kAt(v * 0.07);
-  let need = k * v * (1 - T.follow) + (thWant - c.th) * 3.6;
+  let need = k * v * (1 - follow) + (thWant - c.th) * 3.6;
   // On the way into a short cut: its line and its heading, not those of the big road
   const way = main && A.cut && A.fork && c.s > A.fork.lead.s - 4 && c.s < A.fork.sS + 9 ? A.fork.lead : null;
   if (way) { const i = clamp(Math.round((c.s + v * 0.1 - way.s) / DS), 0, way.d.length - 1), i0 = clamp(Math.round((c.s - way.s) / DS), 0, way.d.length - 1), h1 = way.h[Math.min(way.h.length - 1, i0 + 2)]; need = (h1 - way.h[Math.max(0, i0 - 2)]) / 12 * v + kAt(0) * v + (clamp(way.h[i] + (way.d[i0] - c.d) / 16, -0.9, 0.9) - c.th) * 4; }
-  const grip = Math.min(T.yaw, T.grip * c.def.grip * (1 + c.mods.tyres * 0.07) / v), slide = Math.min(T.yawSlide, T.slide * c.def.grip * (1 + c.mods.tyres * 0.07) / v);
+  const grip = Math.min(T.yaw, T.grip * own * c.def.grip * (1 + c.mods.tyres * 0.07) / v), slide = Math.min(T.yawSlide, T.slide * own * c.def.grip * (1 + c.mods.tyres * 0.07) / v);
   // A slide is worth starting where the bend goes on for a while and asks for a good part of the grip.
   let kNext = 0, kFar = 0; for (let q = 4; q < v * 0.6; q += 6) { const x = kAt(q); if (Math.abs(x) > Math.abs(kNext)) kNext = x; } for (let q = v * 0.25; q < v * 1.1; q += 8) kFar += kAt(q) * 8;
-  const ask = kNext * v * (1 - T.follow), dir = Math.sign(ask);
+  const ask = kNext * v * (1 - follow), dir = Math.sign(ask);
   if (!c.drift) {
     A.loose = 0;
     const like = Math.abs(ask) > grip * (1.05 - smart * 0.5) && Math.sign(kFar) === dir && Math.abs(kFar) > 0.55 - smart * 0.15;
@@ -85,8 +86,8 @@ export function think(c, race, dt) {
   // Just been hit: the hands are busy holding on
   if (c.shock > 0) { I.steer *= 0.15; I.drift = false; }
   // Brake in time for the tightest bit ahead
-  let brake = false, lift = false; const hold = T.slide * c.def.grip * (0.8 + smart * 0.13 + A.err * 0.05);
-  for (let q = 0; q < v * 1.9; q += 9) { const kk = Math.abs(kAt(q)) * (1 - T.follow); if (kk < 0.004) continue; const vc = Math.sqrt(hold / kk), ok = Math.sqrt(vc * vc + 2 * T.brake * 0.55 * q); if (c.v > ok + 3) brake = true; else if (c.v > ok) lift = true; }
+  let brake = false, lift = false; const hold = T.slide * own * c.def.grip * (0.8 + smart * 0.13 + A.err * 0.05);
+  for (let q = 0; q < v * 1.9; q += 9) { const kk = Math.abs(kAt(q)) * (1 - follow); if (kk < 0.004) continue; const vc = Math.sqrt(hold / kk), ok = Math.sqrt(vc * vc + 2 * T.brake * 0.55 * q); if (c.v > ok + 3) brake = true; else if (c.v > ok) lift = true; }
   if (c.fork && c.path.gap && c.s < c.path.gap[0]) { brake = lift = false; }
   if (ahead && !hunt && near < (hurt ? 9 : 5.5 + smart * 2) && c.v > ahead.v + 3 && Math.abs(ahead.d - c.d) < 1.6) lift = true;
   I.brake = brake ? 1 : 0; I.gas = brake || lift ? 0 : 1;

@@ -1,11 +1,13 @@
 // Bot races on every tour, level and driver skill, on all cores. Usage: node tools/balance.mjs [races]
+// Try a number from T in data.js without changing the file: TUNE=own=1.4 node tools/balance.mjs 12 (0.pace=0.95 for a level)
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import os from 'node:os';
-import { TOURS, CLASSES } from '../game/js/data.js';
+import { TOURS, CLASSES, T } from '../game/js/data.js';
 import { buildTrack } from '../game/js/track.js';
 import { Race } from '../game/js/sim.js';
 
 const SKILLS = [0.2, 0.6, 1];
+for (const kv of (process.env.TUNE || '').split(',').filter(Boolean)) { const [k, v] = kv.split('='), [a, b] = k.split('.'); if (b) CLASSES[a][b] = +v; else T[k] = +v; }
 if (isMainThread) {
   const N = +process.argv[2] || 10, jobs = [], out = new Map();
   for (const t of TOURS) for (const level of [0, 1, 2]) for (const skill of SKILLS) for (let seed = 1; seed <= N; seed++) jobs.push({ t: t.id, level, skill, seed });
