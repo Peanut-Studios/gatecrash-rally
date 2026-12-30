@@ -59,11 +59,13 @@ export function buildTrack(tour) {
   }
   for (let i = 0; i < n; i++) if (P.flag[i]) sh[i] = 1.2;
   let xw = new Float32Array(n); for (const mk of marks) if (mk.ph.wide) { const L = mk.b - mk.a, [a, b, m] = mk.ph.wide; for (let i = mk.a + Math.round(L * a); i < mk.a + L * b; i++) if (!P.flag[i]) xw[i] = m; }
+  // Behind the last gate the road opens into a small car park, for the one who won.
+  const lot = n - 72; for (let i = lot - 16; i < lot + 22; i++) xw[i] = 8;
   xw = blur(blur(xw, 7), 7); P.xw.set(xw);
   w = blur(w, 8).map((v, i) => v + xw[i]); sh = blur(sh, 5);
   P.wl.set(w); P.wr.set(w); P.sl.set(sh); P.sr.set(sh);
 
-  const track = { tour, P, legs, forks: [], ramps: [], cells: [], blocks: [], slicks: [], traffic: [], gates: [], parts: [], len: n * DS };
+  const track = { tour, P, legs, forks: [], ramps: [], cells: [], blocks: [], slicks: [], traffic: [], gates: [], parts: [], lot: { s: lot * DS }, len: n * DS };
   const extra = (path, list, a, b, m, li, half) => {
     for (const e of list || []) {
       const s = a + (b - a) * e.at, W = half || legs[li].B.w, d = (e.d || 0) * m * W;

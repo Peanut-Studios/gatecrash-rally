@@ -15,7 +15,7 @@ import * as UI from './ui.js';
 const $ = (q) => document.querySelector(q), clamp = (x, a, b) => x < a ? a : x > b ? b : x, mix = (a, b, t) => a + (b - a) * t;
 const TEST = new URLSearchParams(location.search).has('test');
 const save = new Save(), opt = save.d.opt, sound = new Sound(opt), ui = $('#ui');
-let R, hud, race, track, tour, screen = 'boot', box = '', paused = false, acc = 0, ended = 0, slow = 1, slowT = 0, shake = 0, dirty = true, before = 0, song = '';
+let R, hud, race, track, tour, screen = 'boot', box = '', paused = false, acc = 0, ended = 0, slow = 1, slowT = 0, shake = 0, dirty = true, before = 0, song = '', vic = null;
 const cam = { yaw: 0, y: 0, pitch: 0, fov: 1.15, roll: 0, look: 0, x: 0, z: 0 };
 const day = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const makeDaily = (d) => { let n = [...d].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7) >>> 0; for (let i = 0; i < 9; i++, n += 977) { const t = { ...dailyTour(makeRng(n), d), seed: n }; if (!overlaps(buildTrack(t)).length) return t; } return { ...TOURS[0], id: 'daily', name: "Today's Road", day: d }; };
@@ -60,11 +60,12 @@ const act = {
   go() { const c = CARS.find((q) => q.id === save.view); if (!UI.unlocked(save, c)) return; if (!UI.tourOpen(save, tourBy(save.d.tour))) save.d.tour = 'coast'; start(); }, again: () => { sound.sleep(false); start(); },
   opt(v) { opt[v] = !opt[v]; save.store(); openBox('settings'); focus(`[data-act=opt][data-v=${v}]`); }, wipeyes() { save.wipe(); save.view = save.d.car; home(); },
 };
-addEventListener('click', (e) => { sound.start(); const b = e.target.closest?.('[data-act]'); if (!b || b.disabled) return; sound.play('click', 0.6); act[b.dataset.act](b.dataset.v); });
+addEventListener('click', (e) => { sound.start(); if (skip()) return; const b = e.target.closest?.('[data-act]'); if (!b || b.disabled) return; sound.play('click', 0.6); act[b.dataset.act](b.dataset.v); });
 addEventListener('input', (e) => { const k = e.target.dataset?.opt; if (k) { opt[k] = e.target.value / 100; sound.volume(); save.store(); if (k === 'sfx') sound.play('cell', 0.6); } });
 function pause() { if (screen !== 'race' || paused || ended) return; paused = true; sound.sleep(true); openBox('settings'); }
 addEventListener('keydown', (e) => {
   sound.start(); if (e.repeat) return;
+  if ((e.code === 'Enter' || e.code === 'Space') && skip()) { e.preventDefault(); return; }
   if (e.code === 'Escape' || e.code === 'KeyP') { if (box) act.close(); else if (screen === 'race' && !ended) pause(); else if (screen === 'setup') home(); }
   // Once a gate is behind you R asks first: press it again to really start over.
   if (e.code === 'KeyR' && screen === 'race') { if (paused ? !!ui.querySelector('.veil [data-act=again]') : ended || race.player.gate === 0) act.again(); else if (!paused) { pause(); focus('[data-act=again]'); } }
@@ -156,7 +157,43 @@ function events() {
   for (const q of [mineHit, otherHit]) if (q.w) sound.crash(q.size, q.v, q.pan, q === mineHit, race.time);
   race.events.length = 0;
 }
-function won(sub) { hud.say('YOU WIN', { sub, c: HC.GOLD, life: 3.5 }); slow = 0.3; slowT = 1.1; ended = 3.6; sound.voice('you_win', 0.8); confetti(); }
+function won(sub) { hud.say('YOU WIN', { sub, c: HC.GOLD, life: 3.5 }); slow = 0.3; slowT = 1.1; ended = 99; vic = { race, stage: 0, t: 0 }; sound.voice('you_win', 0.8); confetti(); }
+// ---------------------------------------------------------------- the winner's car park, behind the last gate
+// stage 0: the gate, in slow motion. 1: the car comes in and spins backwards into its bay. 2: parked, confetti. 3: the same behind the result.
+const PARK = 3.3, party = () => (vic && vic.race === race && screen === 'race' && vic.stage > 0 ? vic : null);
+function victory(dt) {
+  if (!vic || vic.race !== race || screen !== 'race') { hud.cover = 0; return; }
+  vic.t += dt; if (!vic.stage) { hud.cover = clamp((vic.t - 1.9) / 0.4, 0, 1); if (vic.t > 2.35) enter(); return; }
+  hud.cover = vic.stage === 1 ? clamp(1 - vic.t / 0.35, 0, 1) : 0; race.time += dt;
+  if (vic.stage === 1) { seat(Math.min(1, vic.t / PARK), dt); race.party = 0.35; if (vic.t >= PARK) parked(); }
+  else { seat(1, dt); race.player.nod = 0.22 * Math.exp(-4 * vic.t) * Math.cos(vic.t * 13); race.party = Math.max(0.4, 1 - vic.t * 0.06); salvo(dt); if (vic.stage === 2 && vic.t > 3) { vic.stage = 3; finish(); } }
+}
+function enter() {
+  vic.stage = 1; vic.t = 0; const me = race.player; R.bits = []; for (const p of R.parts) p.life = 0; for (const c of race.cars) if (c !== me) c.hidden = true; for (const t of race.traffic) t.on = false; hud.flashes = []; hud.feed = [];
+  Object.assign(me, { path: track.P, tum: null, off: 0, fallT: 0, hidden: false, alive: true, air: false, burning: false, kickT: 0, spinT: 0, loose: 0, slip: 0, om: 0, body: 0, rock: 0, nod: 0, pitch: 0, trick: 0, rough: false, th: 0, dv: 0, charge: 0 }); shake = 0; slow = 1; slowT = 0; seat(0, 0); cam.y = me.y;
+}
+// Where the car is on its way in, u from 0 to 1: fast in from the road, a wide swing, then round on the handbrake and backwards into the golden bay.
+function seat(u, dt) {
+  const me = race.player, L = track.lot.s, k = 1 - (1 - u) ** 2.4, turn = clamp((u - 0.42) / 0.46, 0, 1), q = turn * turn * (3 - 2 * turn), was = me.s; me.s = L - 78 * (1 - k); me.d = 6.2 * Math.sin(Math.PI * clamp((u - 0.12) / 0.88, 0, 1)) ** 2 * (1 - u * 0.4); me.v = dt > 0 ? Math.max(0, (me.s - was) / dt) : 40; me.wheel += me.v * dt / 0.45 * (1 - q);
+  place(track.P, me.s, me.d, me.o); me.x = me.px = me.o.x; me.y = me.py = me.o.y + 0.08; me.z = me.pz = me.o.z; me.h = me.ph = me.o.h + Math.PI * q; me.drift = turn > 0 && turn < 1 ? 1 : 0; me.charge = me.drift ? 1 : 0; me.steer = me.drift ? -0.8 : 0; me.rock = me.drift ? 0.07 * Math.sin(turn * Math.PI) : 0; me.in.gas = u < 0.4 ? 1 : 0; me.in.brake = u > 0.4 && u < 1 ? 1 : 0;
+}
+const PAPER = [[232, 71, 43], [243, 182, 44], [47, 143, 131], [255, 241, 214], [58, 186, 200], [150, 92, 210]];
+// Paper out of a cannon at (f, d) in the car park: n pieces, up and inwards
+function cannon(f, d, up, n, power, wide = 0.5) {
+  const o = place(track.P, track.lot.s + f, d, {}), S = Math.sin(o.h), C = Math.cos(o.h), ru = Math.random; for (let i = 0; i < n; i++) { const a = ru() * 6.2832, r = Math.sqrt(ru()) * wide * power, v = power * (0.55 + ru() * 0.6), side = Math.cos(a) * r - Math.sign(d) * power * 0.2, along = Math.sin(a) * r * 0.8; R.puff(o.x, o.y + up, o.z, along * S - side * C, v, along * C + side * S, 0.11 + ru() * 0.1, 3 + ru() * 2.4, PAPER[i % 6], { fall: 7.5, glow: 1, drag: 1.1, flip: 4 + ru() * 7 }); }
+}
+function parked() {
+  vic.stage = 2; vic.t = 0; vic.next = 1.1; hud.cover = 0; seat(1, 0); race.party = 1; for (const e of [-1, 1]) { cannon(-1, e * 9.4, 2.2, 230, 25); cannon(5, e * 4.5, 0.5, 90, 21, 0.35); } cannon(1, 0.01, 1.5, 170, 19, 0.9);
+  hud.say('PARKED', { sub: `Winner of ${tour.name}`, slot: 1, c: HC.GOLD, life: 2.6 }); shake = 0.55; sound.play('boom', 0.9, 1.3); sound.play('kick', 0.9, 1.2); sound.play('through', 0.8); sound.voice('congratulations', 0.8);
+}
+// More paper every now and then for as long as the car stands there
+function salvo() { if (vic.t < vic.next || paused) return; const e = vic.shots = (vic.shots || 0) + 1; vic.next = vic.t + (vic.stage === 2 ? 0.75 : 2.2); cannon(-1, (e & 1 ? 1 : -1) * 9.4, 2.2, vic.stage === 2 ? 130 : 90, 23); if (vic.stage === 2) sound.play('kick', 0.5, 1 + (e % 3) * 0.15); }
+// Enter, Space, A or a tap goes straight to the result
+function skip() { if (!party() || !(ended > 0)) return false; if (vic.stage < 2) parked(); vic.stage = 3; hud.flashes = []; finish(); return true; }
+function parkCam(dt, C) {
+  const me = race.player, still = vic.stage > 1, t = still ? vic.t : 0, k = still ? clamp(t / 2.4, 0, 1) : 0, e = k * k * (3 - 2 * k), res = cam.res = ended < 0 ? Math.min(1, (cam.res || 0) + dt * 1.6) : 0, r2 = res * res * (3 - 2 * res), r = mix(17.5, 10.2, e) + r2 * 3.4, a = mix(-0.52, 0.42 * Math.sin(Math.max(0, t - 1.2) * 0.28 + 0.35), e), up = mix(2.7, 3.1, e) + r2 * 1.2, o = place(track.P, track.lot.s - Math.cos(a) * r, Math.sin(a) * r, camO);
+  shake = Math.max(0, shake - dt * 1.5); const sh = opt.shake ? shake * shake * 0.7 : 0; C.x = o.x + (Math.random() - 0.5) * sh; C.z = o.z + (Math.random() - 0.5) * sh; C.y = o.y + up; const dx = me.x - C.x, dz = me.z - C.z; C.yaw = cam.yaw = Math.atan2(dx, dz); C.pitch = Math.atan2(me.y + mix(1.3, 2.6, e) - r2 * 5.4 - C.y, Math.hypot(dx, dz)); C.roll = 0; C.fov = 1.02; cam.x = C.x; cam.z = C.z; cam.y = me.y; cam.fresh = false; return track.lot.s;
+}
 function setSong(gi = 0) { const l = track.legs[Math.min(gi, 5)], s = songOf(l.biome, PALETTES[l.pal].night); if (s !== song && screen === 'race' && race.player.alive) { song = s; sound.song(s); } }
 function spark(c, n, side = 0) { if (!c || Math.abs(c.x - cam.x) > 90) return; for (let i = 0; i < n; i++) { const a = Math.random() * 6.28; R.puff(c.x - Math.cos(c.h) * side, c.y + 0.5, c.z + Math.sin(c.h) * side, Math.sin(c.h) * c.v * 0.6 + Math.cos(a) * 7, 2 + Math.random() * 6, Math.cos(c.h) * c.v * 0.6 + Math.sin(a) * 7, 0.09, 0.25 + Math.random() * 0.25, [255, 214, 120], { fall: 26, glow: 1 }); } }
 function dust(c, n) { if (!c) return; const P = PALETTES[track.legs[c.path.leg[0]].pal]; void P; for (let i = 0; i < n; i++) R.puff(c.x + (Math.random() - 0.5) * 2.4, c.y + 0.3, c.z + (Math.random() - 0.5) * 2.4, (Math.random() - 0.5) * 6, 1 + Math.random() * 2, (Math.random() - 0.5) * 6, 0.35, 0.5, [226, 214, 196], { grow: 1.6 }); }
@@ -197,6 +234,7 @@ function trails(dt) {
 // ---------------------------------------------------------------- camera
 const camO = {};
 function camera(dt, a) {
+  if (party()) return parkCam(dt, R.cam);
   const me = race.player, C = R.cam, lead = screen !== 'race'; let c = me;
   if (lead) { cam.t = (cam.t || 0) + dt; if (!cam.who || !cam.who.alive || cam.t > 11) { cam.t = 0; cam.who = race.order[Math.floor(Math.random() * Math.min(9, race.order.length))]; cam.shot = ((cam.shot || 0) + 1) % 3; cam.fresh = true; } c = cam.who; }
   if (cam.was && !c.tum) cam.fresh = true; cam.was = !!c.tum; // put back on the road: straight behind the car, at once
@@ -209,7 +247,7 @@ function camera(dt, a) {
   const high = lead ? 0 : clamp(R.models['war_' + c.def.id].tall * 1.08 - 2.75, 0, 1.4); // tall cars: look over them
   let back = 7.1 + high * 0.8, up = 2.95 + high * 0.95, yaw = cam.yaw, pitch = -0.13 - high * 0.075 - cam.slope * 0.55; const look = !lead && input.back;
   if (lead && cam.shot === 1) { back = 11; up = 2.1; yaw += Math.sin(cam.t * 0.35 + 1) * 1.1 + 2.5; pitch = -0.05; } else if (lead && cam.shot === 2) { back = 13; up = 7.5; pitch = -0.32; yaw += Math.sin(cam.t * 0.2) * 0.5; } else if (lead) { back = 8.5; up = 2.6; yaw += Math.sin(cam.t * 0.3) * 0.35; }
-  if (look) { yaw += Math.PI; pitch = -0.12 + cam.slope * 0.3; back = 6.4; }
+  if (look) { yaw += Math.PI; pitch = -0.17 + cam.slope * 0.3; back = 7.4; up += 0.75; }
   if (!lead && !me.alive) { cam.end = (cam.end || 0) + dt; back = 7.5 + Math.min(3, cam.end * 1.4); up = 3 + Math.min(1.6, cam.end * 0.8); } else cam.end = 0;
   if (ended < 0) { cam.res = Math.min(1, (cam.res || 0) + dt * 3); pitch -= 0.44 * cam.res; up += 2.2 * cam.res; back += 4 * cam.res; } else cam.res = 0;
   if (!lead && race.over && race.winner === me) { yaw += Math.PI + Math.sin(performance.now() / 2600) * 0.5; back = 8 + cam.res * 4; up = 2.4 + cam.res * 3; pitch = -0.06 - cam.res * 0.48; }
@@ -246,6 +284,7 @@ function frame(now) {
   let dt = gap; const whole = Math.max(1, Math.round(dt / refresh)) * refresh; if (Math.abs(whole - dt) < refresh * 0.35) dt = whole; last = now; paint(Math.min(0.06, dt), true);
 }
 function padDo(e) {
+  if (e === 'ok' && skip()) return;
   if (screen === 'race' && !paused && !ended) { if (e === 'start') pause(); return; } const at = document.activeElement; if (e === 'ok') { sound.start(); at?.click?.(); } else if (e === 'no') { if (box) act.close(); else if (screen === 'setup') home(); } else if (e === 'start') { if (box) act.close(); else ui.querySelector('.btn.go')?.click(); } else move(e);
 }
 function paint(dt, live, forced) {
@@ -253,6 +292,7 @@ function paint(dt, live, forced) {
   if (live) {
     if (slowT > 0) { slowT -= dt; if (slowT <= 0) slow = 1; }
     input = forced || In.read(opt.autogas); acc += dt * (screen === 'race' ? slow : 1); const drive = screen === 'race' && race.player.human ? { steer: input.steer, gas: input.gas, brake: input.brake, drift: input.drift, nitro: input.nitro } : null;
+    victory(dt); if (party()) acc = 0; // the race is over, only the car park moves
     while (acc >= STEP) { race.step(drive); acc -= STEP; }
     if (screen === 'title' && (race.over || race.time > 200)) attract();
   }
@@ -282,8 +322,10 @@ async function boot() {
 void T; void place;
 // For the browser test and for taking pictures: read everything, move the clock by hand.
 window.__pw = {
-  get race() { return race; }, get track() { return track; }, get screen() { return screen; }, get R() { return R; }, get hud() { return hud; }, get ended() { return ended; }, save, stats, sound, act, cam, get daily() { return daily; }, start, info, Race, home,
+  get race() { return race; }, get track() { return track; }, get screen() { return screen; }, get R() { return R; }, get hud() { return hud; }, get ended() { return ended; }, get party() { return party(); }, save, stats, sound, act, cam, get daily() { return daily; }, start, info, Race, home,
   tick(dt = 1 / 60, forced = null) { paint(dt, true, forced); }, fast(steps) { for (let i = 0; i < steps; i++) { race.step(); race.events.length = 0; } cam.fresh = true; },
+  // The player's car 120 m before the last gate, alone in front
+  last(id) { this.watch(id, { seed: 4 }); const r = race, me = r.player, G = r.gates, s = G[5].s - 120; G.forEach((g, i) => { if (i < 5) g.shut = 0; }); r.time = 200; r.cars.forEach((c, i) => { if (c !== me && i > 3) { c.alive = false; c.hidden = true; } else Object.assign(c, { s: c === me ? s : s - 20 - i * 8, d: i * 3 - 4, v: 60, gate: 5, th: 0, y: sample(track.P, s, 'y') }); }); r.pose(true); r.ranks(); cam.fresh = true; },
   watch(id, o = {}) { const t = tourBy(id); useTour(t); race = landed(new Race({ tour: t, seed: o.seed || 3, level: o.level ?? 1, human: false, skill: 1, track, car: o.car })); show('race'); ended = 0; hud.reset(); acc = 0; cam.fresh = true; },
 };
 boot().catch((e) => { console.error(e); const b = $('#boot'); if (b) b.innerHTML = `<b>Gatecrash Rally</b><span>${/WebGL/.test(e.message) ? 'This game needs WebGL 2, which this browser has turned off.' : 'Something went wrong while starting. Please reload the page.'}</span>`; });

@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import { launch } from './browser.mjs';
 import { serve } from './serve.mjs';
-const out = 'itch/screenshots', PICKS = [['coast', 10], ['peaks', 48], ['diesel', 20], ['night', 11], ['coast', 178]]; fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
+const out = 'itch/screenshots', PICKS = [['coast', 10], ['peaks', 9], ['diesel', 20], ['night', 11], ['coast', 90]]; fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
 const server = await serve('game'), browser = await launch({ args: ['--use-angle=gl'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } }); page.on('pageerror', (e) => console.log('ERR', e.stack)); page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) console.log(m.text()); });
 await page.goto(`http://127.0.0.1:${server.address().port}/?test`); await page.waitForSelector('body[data-ready="1"]', { timeout: 30000 });
@@ -22,4 +22,7 @@ await page.evaluate(() => { __pw.watch('coast'); const r = __pw.race, f = r.trac
   const seat = [[0, 0], [16, 2.4], [30, -2], [-9, -2.6]]; r.cars.filter((q) => q !== c).forEach((q, i) => { if (i > 2) { q.alive = false; q.hidden = true; } }); [c, ...r.cars.filter((q) => q !== c && q.alive)].forEach((q, i) => { const s = lip.s - 14 + seat[i][0], k = Math.round(s / 3); Object.assign(q, { path: p, fork: f, gate: f.leg, s, d: seat[i][1], th: 0, dv: 0, v: 56, y: p.y[k], vy: 0, air: false, ramp: null, dmg: 0, nitro: 60 }); });
   r.traffic.forEach((q) => { q.on = false; q.gone = true; }); __pw.cam.fresh = true; for (let i = 0; i < 40; i++) __pw.tick(1 / 60, { steer: 0, gas: 1 }); });
 await page.screenshot({ path: `${out}/7-jump.png` });
-await browser.close(); server.close(); console.log(`saved ${PICKS.length + 2} pictures in ${out}`);
+// The winner, parked behind the last gate, with the paper in the air
+await page.evaluate(() => { __pw.last('peaks'); for (let i = 0; i < 1500 && !(__pw.party?.stage === 2); i++) __pw.tick(1 / 60); for (let i = 0; i < 95; i++) __pw.tick(1 / 60); __pw.hud.flashes = []; __pw.tick(1 / 60); });
+await page.screenshot({ path: `${out}/8-parked.png` });
+await browser.close(); server.close(); console.log(`saved ${PICKS.length + 3} pictures in ${out}`);
