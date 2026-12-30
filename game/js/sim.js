@@ -93,12 +93,12 @@ export class Race {
   drive(c, dt) {
     const p = c.path, I = c.in;
     if (c.fallT > 0) { // in the ditch: back on the road, slowly
-      c.fallT -= dt; if (c.fallT <= 0) { c.s = p.gap[1] + 6; c.d = 0; c.th = 0; c.v = 24; c.safeT = 1.5; c.hidden = false; c.air = false; c.y = sample(p, c.s, 'y'); c.vy = 0; }
+      c.fallT -= dt; if (c.fallT <= 0) { c.s = p.gap[1] + 6; c.d = 0; c.th = 0; c.v = 24; c.safeT = 1.5; c.hidden = false; c.air = false; c.y = sample(p, c.s, 'y'); c.vy = 0; c.dv = 0; c.cut = true; this.say('back', c); }
       return;
     }
     const f = clamp(c.s / DS, 0, p.n - 1.001), i = f | 0, u = f - i;
     const k = p.k[i] + (p.k[i + 1] - p.k[i]) * u, g = p.g[i] + (p.g[i + 1] - p.g[i]) * u, yr = p.y[i] + (p.y[i + 1] - p.y[i]) * u;
-    const wl = p.wl[i], wr = p.wr[i], sl = p.sl[i], sr = p.sr[i], snow = this.track.legs[p.leg[i]].B.slippery;
+    const mid = (q) => q[i] + (q[i + 1] - q[i]) * u, wl = mid(p.wl), wr = mid(p.wr), sl = mid(p.sl), sr = mid(p.sr), snow = this.track.legs[p.leg[i]].B.slippery;
     c.kickT = Math.max(0, c.kickT - dt); c.safeT = Math.max(0, c.safeT - dt);
     this.yawFree(c, dt); c.shock = Math.max(0, c.shock - dt); c.loose = Math.max(0, c.loose - dt * (c.rough ? 0.5 : 1)); c.rockV += (-70 * c.rock - 14 * c.rockV) * dt; c.rock += c.rockV * dt; c.nodV += (-90 * c.nod - 16 * c.nodV) * dt; c.nod += c.nodV * dt;
     const spin = c.spinT > 0, tough = c.def.perk;
@@ -107,7 +107,7 @@ export class Race {
     const over = c.d > 0 ? c.d - wr : -c.d - wl;
     c.rough = !c.air && over > 0.3;
     const grassy = 1 - (1 - this.cls.rough) * (tough === 'rough' ? 0.3 : tough === 'fragile' ? 1.25 : 1) * Math.pow(0.62, c.mods.springs);
-    let grip = c.def.grip * (1 + c.mods.tyres * 0.07) * (snow ? 0.94 : 1), topK = 1;
+    let grip = c.def.grip * (1 + c.mods.tyres * 0.07) * (snow ? 0.94 : 1) * (c.me ? T.own : 1), topK = 1;
     const under = T.surface[p.kind]; if (under) { const soft = (tough === 'rough' ? 0.2 : 1) * Math.pow(0.6, c.mods.springs); topK *= 1 - (1 - under[0]) * soft; grip *= 1 - (1 - under[1]) * soft; }
     if (c.rough) { topK *= grassy; grip *= 0.86; c.log.rough += dt; }
     if (c.slick && !c.air) grip *= 0.42;
@@ -134,11 +134,11 @@ export class Race {
     if (!spin) yaw += clamp((c.dent[2] + c.dent[1] * 0.6 + c.dent[3] * 0.4 - c.dent[6] - c.dent[7] * 0.6 - c.dent[5] * 0.4), -1, 1) * T.pull * worn * clamp(c.v / 30, 0, 1); // a bent wheel pulls to its side
     // The nose and the way the car really goes: th is the way it goes, measured from the road.
     const ds = c.v * Math.cos(c.th) / Math.max(0.35, 1 - k * c.d) * dt;
-    const hold = c.air && c.airT > 0.12 ? 0 : T.follow;
-    // On the outside lane that leads into a short cut, the help with steering follows the short cut, unless the wheel is turned away from it.
-    const aim = p === this.track.P && !c.air ? this.leadIn(c, want) : null, pull = aim ? aim.pull : 0;
-    c.th += yaw * dt - k * ds * (1 - hold * (1 - pull));
-    if (!c.drift && Math.abs(want) < 0.08) c.th -= (c.th - (aim ? aim.th * pull : 0)) * (1.5 + 2 * pull) * dt; // hands off: the car settles along the road
+    // Rivals get help with steering: the road takes part of a bend, and the car straightens by itself. The player's car goes where the wheel points it, and nowhere else.
+    const hold = c.me || c.air && c.airT > 0.12 ? 0 : T.follow;
+    const aim = !c.me && p === this.track.P && !c.air ? this.leadIn(c, want) : null, pull = aim ? aim.pull : 0;
+    c.th += yaw * dt + (c.me ? sample(p, c.s + ds, 'h') - sample(p, c.s, 'h') : -k * ds * (1 - hold * (1 - pull)));
+    if (c.me) { /* no help */ } else if (!c.drift && Math.abs(want) < 0.08) c.th -= (c.th - (aim ? aim.th * pull : 0)) * (1.5 + 2 * pull) * dt; // hands off: the car settles along the road
     else if (pull && !c.drift) c.th += clamp(aim.th - c.th, -0.5, 0.5) * aim.firm * pull * dt;
     c.th = clamp(c.th, -1.15, 1.15);
 
@@ -206,7 +206,7 @@ export class Race {
     return set;
   }
   leadIn(c, want) {
-    if (!c.me && !c.ai.cut) return null; // rivals that stay on the big road are not drawn in
+    if (!c.ai.cut) return null; // rivals that stay on the big road are not drawn in
     for (const f of this.track.forks) if (c.s >= f.lead.s && c.s < f.sS + 9) {
       const L = f.lead, i = clamp(Math.round((c.s - L.s) / DS), 0, L.d.length - 1), x = (c.d - L.d[i]) * f.side, turn = want * f.side; if (turn < -0.2 || x < -f.w - 1) return null;
       const lane = turn > 0.2 ? 1 : clamp((x + f.w * 0.6) / (f.w * 0.6), 0, 1); if (!lane) return null;
@@ -304,7 +304,7 @@ export class Race {
         if (x > edge) {
           if (x < edge + 0.7) { this.say('crash', c); c.v *= 0.75; c.log.hits++; }
           const o = place(tr.P, c.s, c.d, {}), q = project(f.path, o.x, o.z, 2), hb = sample(f.path, clamp(q.s, 0, f.path.len), 'h');
-          c.th += hb - o.h; c.path = f.path; c.s = clamp(q.s, 0, 20); c.d = q.d; c.fork = f; c.log.cuts++; this.say('fork', c);
+          c.th += hb - o.h; c.path = f.path; c.s = clamp(q.s, -6, 20); c.d = q.d; c.fork = f; c.log.cuts++; this.say('fork', c);
         } else if (x > edge - 0.7) { this.say('crash', c); c.v *= 0.75; c.d = f.side * (edge - 0.7); c.log.hits++; }
       }
     } else if (c.s >= c.path.len - 0.01) {

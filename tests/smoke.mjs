@@ -34,6 +34,14 @@ try {
   for (const id of ['peaks', 'diesel', 'night', 'daily']) { await page.evaluate((id) => { window.__pw.watch(id); window.__pw.fast(3000); window.__pw.tick(1 / 30); window.__pw.tick(1 / 30); }, id); check(await colours() > 40, `${id} is drawn`); await shot('6-' + id); }
   // The page's own clock, without ?test
   await page.goto(url); await page.waitForSelector('body[data-ready="1"]', { timeout: 90000 }); await page.waitForTimeout(2500); check(await page.evaluate(() => window.__pw.stats.frames) > 1, 'the title runs by itself');
+  // Left open past midnight: a race that is under way keeps its road and its day, and the next menu has the new one
+  { const ctx = await browser.newContext({ timezoneId: 'America/Chicago' }), p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.stack || String(e))); await p.clock.setFixedTime(new Date('2027-01-05T05:50:00Z')); await p.goto(url + '?test'); await p.waitForSelector('body[data-ready="1"]', { timeout: 90000 });
+    const road = () => p.evaluate(() => { const q = window.__pw; return { day: q.daily.day, legs: JSON.stringify(q.daily.legs), track: q.track.legs.map((l) => l.B === undefined ? '' : l.from).join(), map: document.querySelector('[data-v="daily"] svg')?.innerHTML }; }), go = async () => { await p.click('[data-act="go"]'); await p.waitForSelector('body[data-screen="race"]', { timeout: 60000 }); };
+    await p.click('[data-act="setup"]'); await p.click('[data-act="tour"][data-v="daily"]'); const a = await road(); await go(); a.track = (await road()).track; await p.clock.setFixedTime(new Date('2027-01-05T06:10:00Z')); const mid = await road();
+    await p.evaluate(() => { const q = window.__pw, me = q.race.player; me.human = false; me.ai.skill = 1; let n = 0; while (!q.race.over && me.alive && n++ < 80000) { q.race.step(); q.race.events.length = 0; } me.human = true; for (let i = 0; i < 900 && !(q.ended < 0); i++) { q.tick(1 / 15); if (q.race.over && !q.ended) break; } });
+    const kept = await p.evaluate(() => window.__pw.save.d.daily); await p.evaluate(() => window.__pw.act.setup()); const b = await road(); const shown = await p.textContent('[data-v="daily"] .medals'); await go(); const c = await road();
+    check(mid.day === a.day && mid.track === a.track, `a daily race under way at midnight keeps its road (${a.day})`); check(kept?.day === a.day, 'and its result counts for the day it belongs to');
+    check(b.day === '2027-01-05' && b.legs !== a.legs && b.map !== a.map && /-/.test(shown) && c.track !== a.track, `the next menu and race have the new road without a reload (${b.day})`); await ctx.close(); }
 } catch (e) { failures.push(String(e)); console.log(`FAIL ${e.stack}`); }
 check(errors.length === 0, `no script errors${errors.length ? `: ${errors.join(' | ')}` : ''}`);
 await browser.close(); server.close(); if (failures.length) { console.log('SMOKE FAIL'); process.exit(1); } console.log(`SMOKE PASS (screenshots in ${OUT}/)`);

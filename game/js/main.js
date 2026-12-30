@@ -18,7 +18,10 @@ const save = new Save(), opt = save.d.opt, sound = new Sound(opt), ui = $('#ui')
 let R, hud, race, track, tour, screen = 'boot', box = '', paused = false, acc = 0, ended = 0, slow = 1, slowT = 0, shake = 0, dirty = true, before = 0, song = '';
 const cam = { yaw: 0, y: 0, pitch: 0, fov: 1.15, roll: 0, look: 0, x: 0, z: 0 };
 const day = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const daily = (() => { const d = day(); let n = [...d].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7) >>> 0; for (let i = 0; i < 9; i++, n += 977) { const t = { ...dailyTour(makeRng(n), d), seed: n }; if (!overlaps(buildTrack(t)).length) return t; } return { ...TOURS[0], id: 'daily', name: "Today's Road", day: d }; })();
+const makeDaily = (d) => { let n = [...d].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7) >>> 0; for (let i = 0; i < 9; i++, n += 977) { const t = { ...dailyTour(makeRng(n), d), seed: n }; if (!overlaps(buildTrack(t)).length) return t; } return { ...TOURS[0], id: 'daily', name: "Today's Road", day: d }; };
+let daily = makeDaily(day());
+// A game left open past midnight gets the new road at the next menu or start.
+function today() { const d = day(); if (daily.day === d) return false; daily = makeDaily(d); delete maps.daily; map(daily); return true; }
 const tourBy = (id) => (id === 'daily' ? daily : TOURS.find((t) => t.id === id)) || TOURS[0];
 const maps = {}, MAPC = { coast: '#4aa3c7', farm: '#d9a32c', town: '#c96f3a', canyon: '#c23b2a', forest: '#5f8f3f', snow: '#9db7cc', harbour: '#2d4f7c', city: '#7a4bb0' };
 const map = (t) => { if (!maps[t.id]) maps[t.id] = UI.mapOf(buildTrack(t), t.legs.map((l) => MAPC[l[0]])); };
@@ -30,7 +33,7 @@ function openBox(name) { box = name; ui.querySelector('.veil')?.remove(); if (na
 const focus = (q) => ui.querySelector(q)?.focus({ preventScroll: true });
 function home() { bank(); attract(); show('title'); ui.innerHTML = UI.title(save); focus('.btn'); sound.song('menu'); }
 function setup() { bank(); if (!race || race.player.human) attract(); show('setup'); save.view = save.view || save.d.car; drawSetup(); sound.song('menu'); }
-function drawSetup(keep) { ui.innerHTML = UI.setup(save, daily, maps); portrait(); focus(keep || '.btn.go'); dirty = true; }
+function drawSetup(keep) { today(); ui.innerHTML = UI.setup(save, daily, maps); portrait(); focus(keep || '.btn.go'); dirty = true; }
 function portrait() {
   const c = CARS.find((q) => q.id === save.view) || CARS[0], el = $('#portrait'); if (!el) return; const img = R.portrait(c.id, c.paint, c.stripe, 300, 220); el.getContext('2d').putImageData(img, 0, 0);
 }
@@ -41,13 +44,13 @@ function useTour(t) { R.bits = []; if (track && tour === t) return; tour = t; tr
 
 const tick = () => new Promise((r) => { requestAnimationFrame(() => setTimeout(r, 0)); });
 async function start(seed = 0) {
-  const t = tourBy(save.d.tour), fresh = !(track && tour === t); before = save.d.gates; bank(); screen = 'load'; ui.innerHTML = UI.loading(t, TIPS[Math.floor(Math.random() * TIPS.length)]); if (fresh) await tick(); if (screen !== 'load') return;
+  today(); const t = tourBy(save.d.tour), fresh = !(track && tour === t); before = save.d.gates; bank(); screen = 'load'; ui.innerHTML = UI.loading(t, TIPS[Math.floor(Math.random() * TIPS.length)]); if (fresh) await tick(); if (screen !== 'load') return;
   sound.stopSong(0.2); song = ''; useTour(t); race = landed(new Race({ tour: t, seed: seed || 1 + Math.floor(Math.random() * 1e9), level: save.d.level, car: save.d.car, human: true, track }));
   acc = 0; ended = 0; slow = 1; slowT = 0; shake = 0; paused = false; cam.fresh = true; hud.reset(); hud.lastRank = race.player.rank; show('race'); teach.reset(); if (fresh) { R.frame(race, race.player.s, 1, 0); await tick(); } last = 0;
 }
 // Leaving or restarting a race keeps the gates that were passed in it.
 function bank() { if (!race || !race.player.human || race.banked) return; race.banked = true; if (race.player.gate > 0) save.leave(race.player.gate); }
-function finish() { ended = -1; race.banked = true; const me = race.player; save.finish(tour.id, save.d.level, me.rank, me.gate, daily.day); In.clear(); $('#touch').hidden = true; document.body.dataset.screen = 'result'; ui.innerHTML = UI.result(save, race, tour, before); focus('.btn.go'); }
+function finish() { ended = -1; race.banked = true; const me = race.player; save.finish(tour.id, save.d.level, me.rank, me.gate, tour.day); In.clear(); $('#touch').hidden = true; document.body.dataset.screen = 'result'; ui.innerHTML = UI.result(save, race, tour, before); focus('.btn.go'); }
 
 const act = {
   setup: () => setup(), home: () => home(), help: () => openBox('help'), settings: () => openBox('settings'), wipe: () => openBox('wipe'),
@@ -72,7 +75,7 @@ function move(dir) {
   const root = ui.querySelector('.veil') || ui, list = [...root.querySelectorAll('button:not(:disabled), input')], at = document.activeElement; if (!list.includes(at)) return list[0]?.focus(); const a = at.getBoundingClientRect(), ax = a.x + a.width / 2, ay = a.y + a.height / 2; let best = null, score = 1e9;
   for (const el of list) { if (el === at) continue; const r = el.getBoundingClientRect(), dx = r.x + r.width / 2 - ax, dy = r.y + r.height / 2 - ay, f = { left: -dx, right: dx, up: -dy, down: dy }[dir], s = dir === 'left' || dir === 'right' ? Math.abs(dy) : Math.abs(dx); if (f < 6) continue; const v = f + s * 2.2; if (v < score) { score = v; best = el; } } best?.focus();
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) { In.clear(); if (screen === 'race' && !TEST) pause(); sound.sleep(true); } else { last = 0; if (!paused) sound.sleep(false); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { In.clear(); if (screen === 'race' && !TEST) pause(); sound.sleep(true); } else { last = 0; if (!paused) sound.sleep(false); if (screen === 'setup' && today()) drawSetup(); } });
 addEventListener('resize', () => { dirty = true; });
 
 // ---------------------------------------------------------------- first-race hints, one at a time, each only once
@@ -279,7 +282,7 @@ async function boot() {
 void T; void place;
 // For the browser test and for taking pictures: read everything, move the clock by hand.
 window.__pw = {
-  get race() { return race; }, get track() { return track; }, get screen() { return screen; }, get R() { return R; }, get hud() { return hud; }, get ended() { return ended; }, save, stats, sound, act, cam, daily, start, info, Race, home,
+  get race() { return race; }, get track() { return track; }, get screen() { return screen; }, get R() { return R; }, get hud() { return hud; }, get ended() { return ended; }, save, stats, sound, act, cam, get daily() { return daily; }, start, info, Race, home,
   tick(dt = 1 / 60, forced = null) { paint(dt, true, forced); }, fast(steps) { for (let i = 0; i < steps; i++) { race.step(); race.events.length = 0; } cam.fresh = true; },
   watch(id, o = {}) { const t = tourBy(id); useTour(t); race = landed(new Race({ tour: t, seed: o.seed || 3, level: o.level ?? 1, human: false, skill: 1, track, car: o.car })); show('race'); ended = 0; hud.reset(); acc = 0; cam.fresh = true; },
 };

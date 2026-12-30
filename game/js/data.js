@@ -10,7 +10,7 @@ export const KMH = 4.1;                        // metres per second to the numbe
 export const T = {
   top: 60, accel: 21, brake: 46, drag: 9,
   grip: 35, slide: 63, yaw: 1.7, yawSlide: 2.0,    // sideways grip (m/s2) and the most a car can turn (rad/s)
-  follow: 0.22,                                    // how much of a bend the road takes for you
+  follow: 0.22, own: 1.5,                         // how much of a bend the road takes for a rival. Nothing steers the player's car, which gets this much more grip instead, so that both can take the same bend
   gravity: 34, ramp: 0.25,                        // what a ramp's lip adds: metres up per metre forward
   tiers: [0.75, 1.65, 2.8], kick: [0, 0.5, 0.85, 1.3], kickTop: 0.2, kickPush: [0, 5, 8, 11], tierNitro: [0, 6, 13, 24],
   tank: 100, burn: 34, nitroTop: 0.27, nitroAccel: 34, minBurn: 12,
@@ -78,8 +78,8 @@ export const PARTS = [
 
 // ease: how much slower rivals start, gone by the fourth leg, so that the first gates are kind and the last ones are not. rough: top speed on grass.
 export const CLASSES = [
-  { id: 0, name: 'Rookie', pace: 0.949, ease: 0.06, rough: 0.8, smart: 0.35, rage: 0.08, text: 'Rivals leave gaps' },
-  { id: 1, name: 'Pro', pace: 0.964, ease: 0.02, rough: 0.72, smart: 0.65, rage: 0.22, text: 'Rivals fight for the gate' },
+  { id: 0, name: 'Rookie', pace: 0.945, ease: 0.09, rough: 0.8, smart: 0.35, rage: 0.08, text: 'Rivals leave gaps' },
+  { id: 1, name: 'Pro', pace: 0.963, ease: 0.025, rough: 0.72, smart: 0.65, rage: 0.22, text: 'Rivals fight for the gate' },
   { id: 2, name: 'Ace', pace: 0.977, ease: 0, rough: 0.66, smart: 0.88, rage: 0.32, text: 'Rivals ram and cut' },
 ];
 
